@@ -1,0 +1,21 @@
+# Build output
+target/
+out/
+build/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# H2 file databases and logs
+*.mv.db
+*.trace.db
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
