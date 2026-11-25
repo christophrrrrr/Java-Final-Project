@@ -1,0 +1,144 @@
+@startuml class-diagram
+!pragma layout smetana
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6FA5
+  HeaderBackgroundColor #EEF4FB
+}
+hide empty methods
+
+package "Area A: Games & playtests" #F7F9FC {
+  class Game {
+    - id : Long
+    - title : String
+    - description : String
+    - genre : String
+    - createdAt : LocalDateTime
+  }
+  class Build {
+    - id : Long
+    - version : String
+    - platform : Platform
+    - downloadUrl : String
+    - createdAt : LocalDateTime
+  }
+  class Playtest {
+    - id : Long
+    - title : String
+    - budget : BigDecimal
+    - startDate : LocalDate
+    - endDate : LocalDate
+    - status : PlaytestStatus
+    + close()
+  }
+}
+
+package "Area B: Sessions & bookings" #F7FCF8 {
+  class PlaytestSession {
+    - id : Long
+    - startTime : LocalDateTime
+    - durationMinutes : int
+    - capacity : int
+    - status : SessionStatus
+    + endTime() : LocalDateTime
+    + overlaps(other) : boolean
+  }
+  class Booking {
+    - id : Long
+    - status : BookingStatus
+    - bookedAt : LocalDateTime
+  }
+}
+
+package "Area C: Reports & triage" #FCF8F7 {
+  abstract class Report {
+    - id : Long
+    - title : String
+    - description : String
+    - status : ReportStatus
+    - submittedAt : LocalDateTime
+    + changeStatus(next : ReportStatus)
+  }
+  class BugReport {
+    - stepsToReproduce : String
+    - expectedResult : String
+    - actualResult : String
+    - severity : Severity
+  }
+  class FeedbackReport {
+    - funRating : int
+    - difficultyRating : int
+    - comments : String
+  }
+}
+
+package "Area D: Rewards & payouts" #FCFAF2 {
+  interface RewardRule {
+    + calculate(bugs, sessions) : BigDecimal
+  }
+  class FlatPerSessionRule {
+    - amountPerSession : BigDecimal
+  }
+  class SeverityBountyRule {
+    - critical : BigDecimal
+    - major : BigDecimal
+    - minor : BigDecimal
+  }
+  class Payout {
+    - id : Long
+    - amount : BigDecimal
+    - status : PayoutStatus
+    - createdAt : LocalDateTime
+    - paidAt : LocalDateTime
+  }
+}
+
+package "Area E: Users, lock & audit" #F8F7FC {
+  class User {
+    - id : Long
+    - username : String
+    - displayName : String
+    - email : String
+    - role : Role
+    - platform : Platform
+  }
+  class RecordLock {
+    - id : Long
+    - lockedAt : LocalDateTime
+    - expiresAt : LocalDateTime
+    + isExpired(now) : boolean
+  }
+  class AuditEntry {
+    - id : Long
+    - entityType : String
+    - entityId : Long
+    - field : String
+    - oldValue : String
+    - newValue : String
+    - changedAt : LocalDateTime
+  }
+}
+
+User "1" -- "0..*" Game : owns >
+Game "1" *-- "0..*" Build
+Build "1" *-- "0..*" Playtest
+Playtest "1" *-- "0..*" PlaytestSession
+Playtest "1" o-- "1" RewardRule : uses >
+PlaytestSession "1" *-- "0..*" Booking
+Booking "0..*" -- "1" User : tester >
+Playtest "1" *-- "0..*" Report
+Report "0..*" -- "1" User : author >
+Report <|-- BugReport
+Report <|-- FeedbackReport
+BugReport "0..*" --> "0..1" BugReport : duplicateOf >
+RewardRule <|.. FlatPerSessionRule
+RewardRule <|.. SeverityBountyRule
+Playtest "1" -- "0..*" Payout
+Payout "0..*" -- "1" User : tester >
+RecordLock "0..1" -- "1" Report : locks >
+RecordLock "0..*" -- "1" User : lockedBy >
+AuditEntry "0..*" -- "1" User : changedBy >
+@enduml

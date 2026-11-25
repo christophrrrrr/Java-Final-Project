@@ -1,0 +1,67 @@
+@startuml use-cases
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #EEF4FB
+  BorderColor #4A6FA5
+}
+skinparam actorBorderColor #333333
+
+actor Developer as dev
+actor Tester as tester
+actor "QA Lead" as qa
+actor Finance as fin
+actor Admin as admin
+
+rectangle "Playtest Manager" {
+  usecase "Manage games and builds" as UC1
+  usecase "Create / close playtest" as UC2
+  usecase "Schedule sessions" as UC3
+  usecase "Mark bug as fixed" as UC4
+
+  usecase "Book / cancel session" as UC5
+  usecase "Submit bug report" as UC6
+  usecase "Submit feedback" as UC7
+  usecase "View known issues" as UC8
+  usecase "Confirm fix" as UC9
+
+  usecase "Triage report" as UC10
+  usecase "Lock report for triage" as UC11
+  usecase "Mark duplicate" as UC12
+
+  usecase "Set budget and reward rule" as UC13
+  usecase "Calculate payouts" as UC14
+  usecase "Approve and record payout" as UC15
+  usecase "View budget overview" as UC16
+
+  usecase "Manage user accounts" as UC17
+  usecase "View audit log" as UC18
+}
+
+dev --> UC1
+dev --> UC2
+dev --> UC3
+dev --> UC4
+
+tester --> UC5
+tester --> UC6
+tester --> UC7
+tester --> UC8
+tester --> UC9
+
+qa --> UC10
+qa --> UC12
+UC10 ..> UC11 : <<include>>
+UC12 ..> UC10 : <<extend>>
+
+fin --> UC13
+fin --> UC14
+fin --> UC15
+fin --> UC16
+
+admin --> UC17
+admin --> UC18
+@enduml

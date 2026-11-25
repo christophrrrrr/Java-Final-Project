@@ -4,17 +4,25 @@ A system where game developers get their games playtested. Testers book a sessio
 report bugs, and get a (simulated) reward for every real bug they find. It's the medical center case
 from the brief, but for game dev.
 
-The proposal is in [`docs/Proposal.pdf`](docs/Proposal.pdf). The course brief and rubric are in [`docs/brief/`](docs/brief/).
+## Docs
 
-## Team
+- [`docs/Proposal.pdf`](docs/Proposal.pdf): the project proposal (M0)
+- [`docs/M1-Design.pdf`](docs/M1-Design.pdf): requirements, use cases, class diagram, ER diagram (M1). The diagram sources are in [`docs/design/`](docs/design/) (PlantUML).
+- [`docs/brief/`](docs/brief/): the course brief and grading rubric
 
-| Member | Leads |
-| --- | --- |
-| Christoph Rintz | TBD |
-| Kiril Petrovski | TBD |
-| Will Kaspersen | TBD |
-| Declan van Dam | TBD |
-| Elshan Ragimov | TBD |
+## Team and areas
+
+Every area has a GitHub issue with its task list. Pick an area in the group chat and assign yourself to its issue.
+
+| Area | What | Issue | Owner |
+| --- | --- | --- | --- |
+| A | Games, builds, playtests, sample data | [#1](../../issues/1) | Christoph Rintz |
+| B | Sessions and bookings (conflict checks) | [#2](../../issues/2) | TBD |
+| C | Reports and triage workflow (inheritance) | [#3](../../issues/3) | TBD |
+| D | Reward rules, payouts, budget (Strategy) | [#4](../../issues/4) | TBD |
+| E | Users, access rules, record lock, audit log | [#5](../../issues/5) | TBD |
+
+Team: Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov.
 
 ## Requirements
 
@@ -72,3 +80,4 @@ fields, the JPA mapping and the relationships for their part.
 | --- | --- | --- | --- | --- |
 | Project skeleton (pom.xml, packages, empty model stubs) | Claude | Project setup from our proposal | Reviewed together | `mvnw test`, app starts |
 | `GlobalExceptionHandler`, `ErrorResponse`, `PlaytestException` | Claude | Central error handling in the format the brief asks for | | `GlobalExceptionHandlerTest` |
+| M1 diagrams (`docs/design/*.puml`), `docs/M1-Design.pdf` | Claude | Use-case, class and ER diagrams from our proposal and area split | | Checked against the proposal |
