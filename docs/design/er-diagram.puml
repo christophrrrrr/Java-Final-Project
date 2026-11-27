@@ -48,12 +48,45 @@ entity playtest {
   --
   * build_id : BIGINT <<FK>>
   * title : VARCHAR
-  * budget : DECIMAL(10,2)
+  * token_cost : BIGINT
   * start_date : DATE
   * end_date : DATE
   * status : VARCHAR
   reward_rule_type : VARCHAR
   reward_rule_config : VARCHAR
+}
+
+entity test_feature {
+  * id : BIGINT <<PK>>
+  --
+  * playtest_id : BIGINT <<FK>>
+  * name : VARCHAR
+  * type : VARCHAR
+  * token_cost : BIGINT
+  * tokens_paid : BIGINT
+  * tokens_refunded : BIGINT
+}
+
+entity wallet {
+  * id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK, unique>>
+  * balance : BIGINT
+  version : BIGINT
+}
+
+entity token_transaction {
+  * id : BIGINT <<PK>>
+  --
+  * type : VARCHAR
+  * tokens : BIGINT
+  from_user_id : BIGINT <<FK>>
+  to_user_id : BIGINT <<FK>>
+  playtest_id : BIGINT <<FK>>
+  feature_id : BIGINT <<FK>>
+  euro_amount : DECIMAL(10,2)
+  note : VARCHAR
+  * created_at : TIMESTAMP
 }
 
 entity playtest_session {
@@ -90,6 +123,7 @@ entity report {
   expected_result : VARCHAR
   actual_result : VARCHAR
   severity : VARCHAR
+  feature_id : BIGINT <<FK>>
   duplicate_of_id : BIGINT <<FK>>
   ..feedback only..
   fun_rating : INT
@@ -102,7 +136,8 @@ entity payout {
   --
   * playtest_id : BIGINT <<FK>>
   * tester_id : BIGINT <<FK>>
-  * amount : DECIMAL(10,2)
+  * feature_id : BIGINT <<FK>>
+  * tokens : BIGINT
   * status : VARCHAR
   * created_at : TIMESTAMP
   paid_at : TIMESTAMP
@@ -132,6 +167,13 @@ entity audit_entry {
 app_user ||--o{ game
 game ||--o{ build
 build ||--o{ playtest
+playtest ||--|{ test_feature
+app_user ||--o| wallet
+app_user |o--o{ token_transaction
+playtest |o--o{ token_transaction
+test_feature |o--o{ token_transaction
+test_feature |o--o{ report
+test_feature ||--o{ payout
 playtest ||--o{ playtest_session
 playtest_session ||--o{ booking
 app_user ||--o{ booking

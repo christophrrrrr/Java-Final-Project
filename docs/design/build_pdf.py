@@ -28,42 +28,49 @@ p.cap { color: #555555; font-size: 9pt; }
 
 PART1 = """
 <h1>Playtest Manager</h1>
-<p class="sub">M1 Design &middot; Java Final Project<br>Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov</p>
+<p class="sub">M1 Design (updated 27 Nov: token flow) &middot; Java Final Project<br>Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov</p>
 
 <h2>1. Requirements summary</h2>
 <p>Game developers run playtests of their games. Testers book a time slot, play the game, and report bugs and
-feedback. A QA lead checks the reports, and testers earn a reward for every confirmed bug. All money is simulated.</p>
+feedback. A QA lead checks the reports, and testers earn tokens for every confirmed bug. Developers pay for a playtest
+with tokens, and each feature they want tested has its own price. All money is simulated.</p>
 <table>
 <tr><th>#</th><th>Requirement</th><th>Main rule</th></tr>
-<tr><td>FR1</td><td>Developers manage games, builds (versions) and playtests</td><td>Only the owner can change their game; build versions are unique per game; budget &gt; 0</td></tr>
+<tr><td>FR1</td><td>Developers manage games, builds (versions) and playtests</td><td>Only the owner can change their game; build versions are unique per game; a playtest goes DRAFT &rarr; OPEN &rarr; CLOSED</td></tr>
 <tr><td>FR2</td><td>Developers schedule sessions; testers book and cancel them</td><td>No overlapping bookings, no full sessions, platform must match</td></tr>
 <tr><td>FR3</td><td>Testers submit bug reports and feedback (different fields)</td><td>Testers only see their own reports and the confirmed "known issues"</td></tr>
 <tr><td>FR4</td><td>QA leads triage reports</td><td>Fixed status workflow; the first reporter of a duplicate wins</td></tr>
 <tr><td>FR5</td><td>Record lock while a report is triaged</td><td>One QA lead at a time, 15-minute timeout, others can still read</td></tr>
-<tr><td>FR6</td><td>Budget tracking per playtest</td><td>Budget, earned, paid and remaining are separate; warning before going over budget</td></tr>
-<tr><td>FR7</td><td>Configurable reward rules and payouts</td><td>Only verified bugs pay; finance approves payouts</td></tr>
+<tr><td>FR6</td><td>Token wallets and transactions: buy tokens, pay for a playtest's features, cash out</td><td>Each feature type has its own cost; every token movement is one transaction record; a wallet never goes below 0</td></tr>
+<tr><td>FR7</td><td>Configurable reward rules and payouts</td><td>Only verified bugs pay; finance approves; paid from the pot of the feature the bug was in, never more than is left; leftovers go back to the developer on close</td></tr>
 <tr><td>FR8</td><td>Audit log and mock notifications</td><td>Who changed a severity, budget, rule or approval, and when</td></tr>
 </table>
-<p><b>Non-functional:</b> Java 21, Spring Boot 3, Maven, H2 in-memory database (no setup). Money is BigDecimal,
-statuses are enums. At least 25 unit tests (JUnit 5 + Mockito) and 70% line coverage on the service layer.
+<p><b>Non-functional:</b> Java 21, Spring Boot 3, Maven, H2 in-memory database (no setup). Tokens are whole
+numbers (long), euro amounts are BigDecimal, statuses are enums. At least 25 unit tests (JUnit 5 + Mockito) and 70% line coverage on the service layer.
 Errors go through one global handler and never show stack traces.</p>
 
 <h2>2. Roles</h2>
 <table>
 <tr><th>Role</th><th>Can do</th><th>Cannot do</th></tr>
-<tr><td>Developer</td><td>Manage own games, builds, playtests and sessions; mark bugs fixed</td><td>Touch other developers' games; triage</td></tr>
-<tr><td>Tester</td><td>Book sessions, submit reports, confirm fixes</td><td>See other testers' unconfirmed reports</td></tr>
+<tr><td>Developer</td><td>Manage own games, builds, playtests and sessions; buy tokens; mark bugs fixed</td><td>Touch other developers' games; triage</td></tr>
+<tr><td>Tester</td><td>Book sessions, submit reports, confirm fixes, cash out tokens</td><td>See other testers' unconfirmed reports</td></tr>
 <tr><td>QA Lead</td><td>Triage reports, set severity, mark duplicates</td><td>Approve payouts</td></tr>
-<tr><td>Finance</td><td>Set budgets and reward rules, approve payouts</td><td>Edit reports</td></tr>
+<tr><td>Finance</td><td>Set reward rules, approve and pay rewards</td><td>Edit reports</td></tr>
 <tr><td>Admin</td><td>Manage users, view audit log</td><td>Act as another user</td></tr>
 </table>
 """
 
 PART2 = """
-<h2>5. Enums</h2>
-<p><img src="enums.png" width="230"></p>
+<h2>5. Token flow</h2>
+<p><img src="token-flow.png" width="495"></p>
+<p class="cap">A developer buys tokens and opens a playtest, which moves the cost of all its features into the
+playtest's pot. Finance pays rewards out of the pot of the feature the bug was found in. When the playtest closes,
+what is left goes back to the developer. Testers can swap their tokens for (simulated) euros.</p>
 
-<h2>6. Design decisions</h2>
+<h2>6. Enums</h2>
+<p><img src="enums.png" width="330"></p>
+
+<h2>7. Design decisions</h2>
 <ul>
 <li><b>Inheritance:</b> Report is abstract, with BugReport and FeedbackReport as subclasses with their own fields.
 A new report type can be added without changing the others.</li>
@@ -72,19 +79,25 @@ A new report type can be added without changing the others.</li>
 report id stops two QA leads from both getting the lock. It expires after 15 minutes. Other users can still read
 the report, because reading can't break the triage.</li>
 <li><b>Access rules</b> are checked in the service layer, not only in the API, so they can be unit tested.</li>
-<li><b>Money:</b> budget, earned, paid and outstanding are separate numbers, all BigDecimal.</li>
+<li><b>Token ledger:</b> tokens only move through TokenLedgerService. Each move changes the wallets and the feature
+pot and saves one TokenTransaction in the same database transaction, so a balance always equals what came in minus
+what went out. A test checks this against the database.</li>
+<li><b>Feature pricing:</b> FeatureType is an enum with a token cost per type. The cost is copied onto the feature
+when it is added, so a price change later does not change old playtests.</li>
+<li><b>Concurrent changes:</b> Wallet has a @Version field (optimistic locking), so two payments at the same moment
+cannot overwrite each other.</li>
 <li><b>Errors:</b> every business error extends PlaytestException and is turned into a JSON error with the right
 HTTP status in one place.</li>
 </ul>
 
-<h2>7. Work split</h2>
+<h2>8. Work split</h2>
 <table>
 <tr><th>Area</th><th>Contents</th><th>Owner</th></tr>
 <tr><td>A</td><td>Games, builds, playtests, sample data</td><td>Christoph Rintz</td></tr>
-<tr><td>B</td><td>Sessions and bookings (conflict checks)</td><td>TBD</td></tr>
-<tr><td>C</td><td>Reports and triage workflow (inheritance)</td><td>TBD</td></tr>
-<tr><td>D</td><td>Reward rules, payouts, budget (Strategy)</td><td>TBD</td></tr>
-<tr><td>E</td><td>Users, access rules, record lock, audit log</td><td>TBD</td></tr>
+<tr><td>B</td><td>Sessions and bookings (conflict checks)</td><td>Kiril Petrovski</td></tr>
+<tr><td>C</td><td>Reports and triage workflow (inheritance)</td><td>Will Kaspersen</td></tr>
+<tr><td>D</td><td>Tokens, reward rules, payouts (Strategy)</td><td>Declan van Dam</td></tr>
+<tr><td>E</td><td>Users, access rules, record lock, audit log</td><td>Elshan Ragimov</td></tr>
 </table>
 """
 
@@ -121,9 +134,10 @@ diagram_page(out, A4, "3. Use-case diagram", "use-cases.png",
              "Triaging a report always locks it first (include). Marking a duplicate is a special case of triage (extend).")
 diagram_page(out, A4L, "4. Class diagram", "class-diagram.png")
 out.insert_pdf(story_pdf(PART2))
-diagram_page(out, A4, "8. ER diagram", "er-diagram.png",
+diagram_page(out, A4, "9. ER diagram", "er-diagram.png",
              "Reports use single-table inheritance: one report table with a report_type column. "
-             "The reward rule is stored on the playtest as a type plus its amounts.")
+             "The reward rule is stored on the playtest as a type plus its amounts. "
+             "In token_transaction, an empty from/to user means outside money or a playtest pot.")
 out.set_metadata({"title": "Playtest Manager - M1 Design", "author": "Playtest Manager team"})
 out.save(OUT, garbage=3, deflate=True)
 print("pages:", out.page_count)

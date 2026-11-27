@@ -1,0 +1,22 @@
+@startuml token-flow
+!pragma layout smetana
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangle {
+  BackgroundColor #EEF4FB
+  BorderColor #4A6FA5
+}
+skinparam ArrowColor #4A6FA5
+
+rectangle "Outside\n(simulated euros,\n1 token = 0.10 EUR)" as outside
+rectangle "Developer wallet" as dev
+rectangle "Playtest pot\n(one per feature:\nLevel 500, Boss fight 800, ...)" as pot
+rectangle "Tester wallet" as tester
+
+outside --> dev : PURCHASE
+dev --> pot : FUND_PLAYTEST\n(on open: sum of feature costs)
+pot --> tester : REWARD\n(finance, per confirmed bug)
+pot --> dev : REFUND\n(on close: what is left)
+tester --> outside : CASH_OUT
+@enduml
