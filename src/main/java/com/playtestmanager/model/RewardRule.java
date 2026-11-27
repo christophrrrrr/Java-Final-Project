@@ -1,8 +1,8 @@
 package com.playtestmanager.model;
 
 /**
- * How much a tester earns (Strategy pattern), e.g. a fixed amount per session or a bounty per severity.
- * Money is always BigDecimal.
+ * How many tokens a tester earns for a bug (Strategy pattern), e.g. a fixed amount per session or a
+ * bounty per severity. Tokens are whole numbers (long); TokenLedgerService converts them to euros.
  *
  * <p>TODO (team): fields, JPA mapping (@Entity, @Id) and relationships.
  */

@@ -1,9 +1,10 @@
 package com.playtestmanager.model;
 
 /**
- * Money owed to one tester for one {@link Playtest} (simulated, no real payments).
+ * A reward in tokens that a tester earned for one confirmed bug, waiting for finance to approve it.
  *
- * <p>TODO (team): fields, JPA mapping (@Entity, @Id) and relationships.
+ * <p>TODO (area D): fields, JPA mapping and the PENDING -> APPROVED -> PAID workflow. When finance approves,
+ * call TokenLedgerService.payReward, which moves the tokens out of the bug's {@link TestFeature} pot.
  */
 public class Payout {
 }

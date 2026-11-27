@@ -11,13 +11,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- * A test round for one {@link Build}, with a reward budget and start/end dates.
+ * A test round for one {@link Build}, with start/end dates and the {@link TestFeature}s to test.
  * Has many {@link PlaytestSession}s, {@link Report}s and {@link Payout}s.
+ *
+ * <p>Lifecycle: DRAFT (adding features) -> OPEN (features paid for with tokens) -> CLOSED (leftover tokens refunded).
+ * {@code tokenCost} is the sum of the feature costs, i.e. what opening the playtest takes from the developer's wallet.
  *
  * <p>TODO (area D): the {@link RewardRule} this playtest uses.
  */
@@ -35,8 +37,8 @@ public class Playtest {
     @Column(nullable = false, length = 100)
     private String title;
 
-    @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal budget;
+    @Column(nullable = false)
+    private long tokenCost;
 
     @Column(nullable = false)
     private LocalDate startDate;
@@ -52,18 +54,41 @@ public class Playtest {
     protected Playtest() {
     }
 
-    /** A new playtest always starts OPEN. The date and budget rules are checked in PlaytestService. */
-    public Playtest(Build build, String title, BigDecimal budget, LocalDate startDate, LocalDate endDate) {
+    /** A new playtest always starts as a DRAFT with no features. The date rule is checked in PlaytestService. */
+    public Playtest(Build build, String title, LocalDate startDate, LocalDate endDate) {
         this.build = Objects.requireNonNull(build, "build");
         this.title = Objects.requireNonNull(title, "title");
-        this.budget = Objects.requireNonNull(budget, "budget");
         this.startDate = Objects.requireNonNull(startDate, "startDate");
         this.endDate = Objects.requireNonNull(endDate, "endDate");
-        this.status = PlaytestStatus.OPEN;
+        this.status = PlaytestStatus.DRAFT;
+    }
+
+    public boolean isDraft() {
+        return status == PlaytestStatus.DRAFT;
     }
 
     public boolean isOpen() {
         return status == PlaytestStatus.OPEN;
+    }
+
+    public boolean isClosed() {
+        return status == PlaytestStatus.CLOSED;
+    }
+
+    /** Called when a feature is added; the service makes sure this only happens while the playtest is a draft. */
+    public void addFeatureCost(long tokens) {
+        if (!isDraft()) {
+            throw new IllegalStateException("Features can only be added to a draft playtest");
+        }
+        tokenCost += tokens;
+    }
+
+    /** DRAFT -> OPEN. The service pays for the features first. */
+    public void open() {
+        if (!isDraft()) {
+            throw new IllegalStateException("Only a draft playtest can be opened");
+        }
+        this.status = PlaytestStatus.OPEN;
     }
 
     public void close() {
@@ -82,8 +107,8 @@ public class Playtest {
         return title;
     }
 
-    public BigDecimal getBudget() {
-        return budget;
+    public long getTokenCost() {
+        return tokenCost;
     }
 
     public LocalDate getStartDate() {

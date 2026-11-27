@@ -9,7 +9,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Set;
 
@@ -41,27 +40,34 @@ class RequestValidationTest {
 
     @Test
     void playtestRequest_validRequestHasNoErrors() {
-        PlaytestRequest request = new PlaytestRequest("Level 2", new BigDecimal("150.00"),
-                LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 14));
+        PlaytestRequest request = new PlaytestRequest("Level 2", LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 14));
 
         assertThat(invalidFields(request)).isEmpty();
     }
 
     @Test
-    void playtestRequest_rejectsZeroAndNegativeBudget() {
-        LocalDate day = LocalDate.of(2026, 12, 1);
-
-        assertThat(invalidFields(new PlaytestRequest("Level 2", BigDecimal.ZERO, day, day))).containsExactly("budget");
-        assertThat(invalidFields(new PlaytestRequest("Level 2", new BigDecimal("-5"), day, day)))
-                .containsExactly("budget");
+    void playtestRequest_rejectsMissingDates() {
+        assertThat(invalidFields(new PlaytestRequest("Level 2", null, null)))
+                .containsExactlyInAnyOrder("startDate", "endDate");
     }
 
     @Test
-    void playtestRequest_rejectsMoreThanTwoDecimals() {
-        LocalDate day = LocalDate.of(2026, 12, 1);
+    void tokenAmountRequest_rejectsZeroNegativeAndTooMany() {
+        assertThat(invalidFields(new TokenAmountRequest(0L))).containsExactly("tokens");
+        assertThat(invalidFields(new TokenAmountRequest(-5L))).containsExactly("tokens");
+        assertThat(invalidFields(new TokenAmountRequest(100_001L))).containsExactly("tokens");
+        assertThat(invalidFields(new TokenAmountRequest(500L))).isEmpty();
+    }
 
-        assertThat(invalidFields(new PlaytestRequest("Level 2", new BigDecimal("10.555"), day, day)))
-                .containsExactly("budget");
+    @Test
+    void featureRequest_rejectsMissingType() {
+        assertThat(invalidFields(new FeatureRequest("Boss fight", null))).containsExactly("type");
+    }
+
+    @Test
+    void rewardRequest_rejectsMissingTesterAndZeroTokens() {
+        assertThat(invalidFields(new RewardRequest(null, 0L, "Crash")))
+                .containsExactlyInAnyOrder("testerId", "tokens");
     }
 
     @Test
