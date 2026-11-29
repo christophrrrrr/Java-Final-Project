@@ -93,6 +93,11 @@ lock check and the audit entry each go in one place per action.
   cannot be paid; known issues come back in severity order.
 - Checked that the tests can fail: let DUPLICATE and REJECTED move to CLOSED, and 5 tests failed. Changed back.
 
+### AI usage log entry
+| Where in the code | Tool | What we asked for | What we changed | How we tested it |
+| --- | --- | --- | --- | --- |
+| Area C: `Report` workflow (`ReportStatus.nextStatuses`), `BugReport` details and duplicates, `FeedbackReport`, `ReportService`, `ReportController`, report DTOs and exceptions, FIXED counted as confirmed for payouts, sample reports triaged through the service | Claude | Bug and feedback reports with the triage workflow, the earliest-report-stays-original duplicate rule and the known-issues list from issue #3, built on the minimal `Report`/`BugReport` from area D | | `ReportWorkflowTest` (all 64 status pairs), `ReportServiceTest` (29), `ReportTriageIntegrationTest` (4) against H2 with the sample data. Let DUPLICATE and REJECTED move to CLOSED on purpose: 5 tests failed. Every endpoint tried with curl |
+
 ## 2. Demo script (about 2 minutes, Swagger UI or curl)
 
 Sample users: 3 Tina (tester), 4 Leo (tester), 5 Quinn (QA lead), 2 Sam (developer, Orbit Rush), 6 Fiona (finance).
