@@ -21,7 +21,8 @@ import java.util.Objects;
  * <p>Lifecycle: DRAFT (adding features) -> OPEN (features paid for with tokens) -> CLOSED (leftover tokens refunded).
  * {@code tokenCost} is the sum of the feature costs, i.e. what opening the playtest takes from the developer's wallet.
  *
- * <p>TODO (area D): the {@link RewardRule} this playtest uses.
+ * <p>The {@link RewardRule} decides how many tokens a confirmed bug earns. It is stored as its type plus its
+ * amounts, and starts as the standard {@link SeverityBountyRule} (200 / 80 / 20).
  */
 @Entity
 public class Playtest {
@@ -50,6 +51,24 @@ public class Playtest {
     @Column(nullable = false, length = 20)
     private PlaytestStatus status;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private RewardRuleType rewardRuleType = RewardRuleType.SEVERITY_BOUNTY;
+
+    /** Only used by the FLAT rule. */
+    @Column(nullable = false)
+    private long flatReward;
+
+    /** Only used by the SEVERITY_BOUNTY rule. */
+    @Column(nullable = false)
+    private long criticalReward = SeverityBountyRule.STANDARD_CRITICAL;
+
+    @Column(nullable = false)
+    private long majorReward = SeverityBountyRule.STANDARD_MAJOR;
+
+    @Column(nullable = false)
+    private long minorReward = SeverityBountyRule.STANDARD_MINOR;
+
     /** For JPA only. */
     protected Playtest() {
     }
@@ -61,6 +80,34 @@ public class Playtest {
         this.startDate = Objects.requireNonNull(startDate, "startDate");
         this.endDate = Objects.requireNonNull(endDate, "endDate");
         this.status = PlaytestStatus.DRAFT;
+    }
+
+    /** The rule as an object, so the payout code does not need to know which rule it is. */
+    public RewardRule getRewardRule() {
+        if (rewardRuleType == RewardRuleType.FLAT) {
+            return new FlatRewardRule(flatReward);
+        }
+        return new SeverityBountyRule(criticalReward, majorReward, minorReward);
+    }
+
+    /** Switches to a flat reward. Creating the rule first checks the amount. */
+    public void useFlatReward(long tokensPerBug) {
+        FlatRewardRule rule = new FlatRewardRule(tokensPerBug);
+        this.rewardRuleType = RewardRuleType.FLAT;
+        this.flatReward = rule.getTokensPerBug();
+    }
+
+    /** Switches to a bounty per severity. Creating the rule first checks the amounts. */
+    public void useSeverityBounty(long critical, long major, long minor) {
+        SeverityBountyRule rule = new SeverityBountyRule(critical, major, minor);
+        this.rewardRuleType = RewardRuleType.SEVERITY_BOUNTY;
+        this.criticalReward = rule.getCritical();
+        this.majorReward = rule.getMajor();
+        this.minorReward = rule.getMinor();
+    }
+
+    public RewardRuleType getRewardRuleType() {
+        return rewardRuleType;
     }
 
     public boolean isDraft() {
