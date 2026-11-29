@@ -1,11 +1,13 @@
 package com.playtestmanager;
 
+import com.playtestmanager.model.Booking;
 import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
 import com.playtestmanager.model.Game;
 import com.playtestmanager.model.Platform;
 import com.playtestmanager.model.Playtest;
+import com.playtestmanager.model.PlaytestSession;
 import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.Severity;
@@ -86,5 +88,23 @@ public final class TestData {
             wallet.credit(balance);
         }
         return wallet;
+    }
+
+    public static User tester(Long id, Platform platform) {
+        User user = new User("user" + id, "User " + id, Role.TESTER, platform);
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
+
+    public static PlaytestSession session(Long id, Playtest playtest, LocalDateTime start, int minutes, int capacity) {
+        PlaytestSession session = new PlaytestSession(playtest, start, minutes, capacity, Platform.WINDOWS);
+        ReflectionTestUtils.setField(session, "id", id);
+        return session;
+    }
+
+    public static Booking booking(Long id, PlaytestSession session, User tester) {
+        Booking booking = new Booking(session, tester, NOW);
+        ReflectionTestUtils.setField(booking, "id", id);
+        return booking;
     }
 }

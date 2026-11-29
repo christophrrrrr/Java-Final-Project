@@ -3,26 +3,32 @@ package com.playtestmanager.config;
 import com.playtestmanager.dto.FeatureRequest;
 import com.playtestmanager.dto.FeatureResponse;
 import com.playtestmanager.dto.PlaytestRequest;
+import com.playtestmanager.dto.SessionRequest;
+import com.playtestmanager.model.Booking;
 import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
 import com.playtestmanager.model.Game;
 import com.playtestmanager.model.Platform;
+import com.playtestmanager.model.PlaytestSession;
 import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.Severity;
 import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
+import com.playtestmanager.repository.BookingRepository;
 import com.playtestmanager.repository.BugReportRepository;
 import com.playtestmanager.repository.BuildRepository;
 import com.playtestmanager.repository.GameRepository;
 import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
+import com.playtestmanager.repository.PlaytestSessionRepository;
 import com.playtestmanager.repository.TestFeatureRepository;
 import com.playtestmanager.repository.TokenTransactionRepository;
 import com.playtestmanager.repository.UserRepository;
 import com.playtestmanager.service.PayoutService;
 import com.playtestmanager.service.PlaytestService;
+import com.playtestmanager.service.SessionService;
 import com.playtestmanager.service.TokenLedgerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 /**
  * Loads invented sample data at startup so the app can be demoed straight away.
@@ -40,7 +47,7 @@ import java.time.LocalDateTime;
  *
  * <p>Tokens are moved through the services, not saved directly, so every balance has matching transactions.
  *
- * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin.
+ * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin, 8 tester.
  */
 @Component
 public class SampleDataLoader implements CommandLineRunner {
@@ -58,6 +65,9 @@ public class SampleDataLoader implements CommandLineRunner {
     private final BugReportRepository bugReportRepository;
     private final PayoutRepository payoutRepository;
     private final PayoutService payoutService;
+    private final SessionService sessionService;
+    private final PlaytestSessionRepository sessionRepository;
+    private final BookingRepository bookingRepository;
     private final Clock clock;
 
     public SampleDataLoader(UserRepository userRepository, GameRepository gameRepository,
@@ -65,7 +75,9 @@ public class SampleDataLoader implements CommandLineRunner {
                             TokenTransactionRepository transactionRepository, PlaytestService playtestService,
                             TokenLedgerService tokenLedgerService, TestFeatureRepository featureRepository,
                             BugReportRepository bugReportRepository, PayoutRepository payoutRepository,
-                            PayoutService payoutService, Clock clock) {
+                            PayoutService payoutService, SessionService sessionService,
+                            PlaytestSessionRepository sessionRepository, BookingRepository bookingRepository,
+                            Clock clock) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.buildRepository = buildRepository;
@@ -77,6 +89,9 @@ public class SampleDataLoader implements CommandLineRunner {
         this.bugReportRepository = bugReportRepository;
         this.payoutRepository = payoutRepository;
         this.payoutService = payoutService;
+        this.sessionService = sessionService;
+        this.sessionRepository = sessionRepository;
+        this.bookingRepository = bookingRepository;
         this.clock = clock;
     }
 
@@ -91,11 +106,12 @@ public class SampleDataLoader implements CommandLineRunner {
 
         User alex = userRepository.save(new User("alex.dev", "Alex Rivera", Role.DEVELOPER));
         User sam = userRepository.save(new User("sam.dev", "Sam Okafor", Role.DEVELOPER));
-        User tina = userRepository.save(new User("tina.tester", "Tina Park", Role.TESTER));
-        User leo = userRepository.save(new User("leo.tester", "Leo Novak", Role.TESTER));
+        User tina = userRepository.save(new User("tina.tester", "Tina Park", Role.TESTER, Platform.WINDOWS));
+        User leo = userRepository.save(new User("leo.tester", "Leo Novak", Role.TESTER, Platform.ANDROID));
         userRepository.save(new User("quinn.qa", "Quinn Larsen", Role.QA_LEAD));
         User fiona = userRepository.save(new User("fiona.finance", "Fiona Hale", Role.FINANCE));
         userRepository.save(new User("adam.admin", "Adam Brooks", Role.ADMIN));
+        userRepository.save(new User("mia.tester", "Mia Chen", Role.TESTER, Platform.WINDOWS));
 
         Game lantern = gameRepository.save(new Game("Lantern Keeper",
                 "A puzzle platformer about guiding light through a flooded tower.", "Puzzle platformer", alex, now));
@@ -155,10 +171,30 @@ public class SampleDataLoader implements CommandLineRunner {
         payInFull(fiona, slowIce);
         payoutService.createPayout(fiona.getId(), typo.getId());
 
+        // Sessions: Lantern Keeper (Windows) tomorrow 10:00-11:00 and 11:00-12:00, back to back. Tina booked the first.
+        LocalDateTime tomorrowTen = today.plusDays(1).atTime(LocalTime.of(10, 0));
+        Long morning = sessionService.createSession(alex.getId(), level2,
+                new SessionRequest(tomorrowTen, 60, 3, Platform.WINDOWS)).id();
+        sessionService.createSession(alex.getId(), level2,
+                new SessionRequest(tomorrowTen.plusHours(1), 60, 1, Platform.WINDOWS));
+        sessionService.bookSession(tina.getId(), morning);
+
+        // Orbit Rush (Android): an evening session yesterday that Leo attended, saved directly because the service
+        // only creates sessions in the future. Shows attendance data for the reward rules.
+        PlaytestSession lastEvening = sessionRepository.save(new PlaytestSession(
+                playtestRepository.getReferenceById(beta), today.minusDays(1).atTime(LocalTime.of(18, 0)), 90, 4,
+                Platform.ANDROID));
+        Booking leoBooking = new Booking(lastEvening, leo, now.minusDays(2));
+        leoBooking.markAttended();
+        bookingRepository.save(leoBooking);
+        sessionService.createSession(sam.getId(), beta,
+                new SessionRequest(today.plusDays(2).atTime(LocalTime.of(18, 0)), 90, 4, Platform.ANDROID));
+
         log.info("Sample data loaded: {} users, {} games, {} builds, {} playtests, {} bug reports, {} payouts, "
-                        + "{} token transactions", userRepository.count(), gameRepository.count(),
-                buildRepository.count(), playtestRepository.count(), bugReportRepository.count(),
-                payoutRepository.count(), transactionRepository.count());
+                        + "{} token transactions, {} sessions, {} bookings", userRepository.count(),
+                gameRepository.count(), buildRepository.count(), playtestRepository.count(),
+                bugReportRepository.count(), payoutRepository.count(), transactionRepository.count(),
+                sessionRepository.count(), bookingRepository.count());
     }
 
     /** Runs a payout through the whole workflow: create, approve, pay. */
