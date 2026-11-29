@@ -38,7 +38,7 @@ import java.util.List;
  * <ul>
  *   <li>only the developer who owns the game chooses the reward rule, and only while the playtest is a draft</li>
  *   <li>reward amounts must be greater than 0</li>
- *   <li>only verified or closed bug reports earn a reward; duplicates and rejected reports earn nothing</li>
+ *   <li>only verified bug reports (and later FIXED or CLOSED) earn a reward; duplicates and rejected reports earn nothing</li>
  *   <li>a bug report gets at most one payout, so it is never paid twice</li>
  *   <li>only finance creates, approves and pays payouts: PENDING -> APPROVED -> PAID</li>
  *   <li>paying goes through TokenLedgerService.payReward, so a payout never takes more than the feature has left</li>
@@ -110,7 +110,7 @@ public class PayoutService {
                 .orElseThrow(() -> new ResourceNotFoundException("Bug report", bugReportId));
         if (!bug.isConfirmed()) {
             throw new ReportNotEligibleException("Bug report " + bugReportId + " is " + bug.getStatus()
-                    + ", only verified or closed bugs earn a reward");
+                    + ", only verified, fixed or closed bugs earn a reward");
         }
         if (payoutRepository.existsByBugReportId(bugReportId)) {
             throw new ReportNotEligibleException("Bug report " + bugReportId + " already has a payout");

@@ -104,7 +104,7 @@ Each playtest has a reward rule that decides what a confirmed bug earns (Strateg
 The developer who owns the game can change the rule while the playtest is still a draft:
 `PUT /api/playtests/{id}/reward-rule`. Amounts must be greater than 0.
 
-Only VERIFIED or CLOSED bug reports are paid. Duplicates and rejected reports get nothing, and every bug is paid
+Only VERIFIED bug reports are paid (and the ones after it: FIXED and CLOSED). Duplicates and rejected reports get nothing, and every bug is paid
 at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Paying takes the tokens out of the pot
 of the feature the bug was found in, and never more than that pot has left.
 
@@ -124,6 +124,37 @@ curl localhost:8080/api/playtests/3/token-overview
 curl -X POST localhost:8080/api/payouts/3/approve -H "X-User-Id: 6"
 curl -X POST localhost:8080/api/payouts/3/pay -H "X-User-Id: 6"
 curl -X POST localhost:8080/api/bug-reports/3/payout -H "X-User-Id: 6"   # 409: bug 3 is a duplicate
+```
+
+### Reports and triage
+
+Testers submit a bug (`POST /api/playtests/{id}/bug-reports`: feature, title, severity, steps to reproduce,
+expected and actual result) or feedback (`POST /api/playtests/{id}/feedback-reports`: fun and difficulty 1-5,
+comments) while the playtest is OPEN. Both are a `Report`; every report goes through the same workflow:
+
+```
+NEW -> IN_TRIAGE -> VERIFIED -> FIXED -> CLOSED
+                 -> DUPLICATE | REJECTED        (final)
+                 -> NEEDS_INFO -> IN_TRIAGE
+```
+
+Any other change is refused with 409. The QA lead makes every step with `POST /api/reports/{id}/status`; the
+game's developer may also mark a VERIFIED bug FIXED. A duplicate needs its original:
+`POST /api/bug-reports/{id}/duplicate` with `{"originalId": ...}`, and the earliest report always stays the
+original. The QA lead can correct the severity until the bug is verified: `PUT /api/bug-reports/{id}/severity`.
+A tester sees their own reports and the confirmed bugs of others; the developer, QA lead, finance and admin see
+everything. `GET /api/builds/{id}/known-issues` lists a build's verified bugs (title and severity only).
+
+Sample data: on the Orbit Rush beta (playtest 3) Quinn verified bugs 1, 2 and 4, marked 3 as a duplicate of 2,
+and left 5 NEW. Report 6 is Leo's feedback.
+
+```bash
+curl localhost:8080/api/builds/3/known-issues
+curl localhost:8080/api/playtests/3/reports -H "X-User-Id: 4"                 # Leo: no NEW report of Tina's
+curl -X POST localhost:8080/api/reports/5/status -H "X-User-Id: 5" -H "Content-Type: application/json" \
+     -d '{"status":"CLOSED"}'                                                 # 409: NEW -> CLOSED
+curl -X POST localhost:8080/api/reports/5/status -H "X-User-Id: 5" -H "Content-Type: application/json" \
+     -d '{"status":"IN_TRIAGE"}'
 ```
 
 ### Sessions and bookings
@@ -192,4 +223,5 @@ fields, the JPA mapping and the relationships for their part.
 | Token flow: `Wallet`, `TokenTransaction`, `TestFeature`, `FeatureType`, `TokenLedgerService`, `TokenController`, playtest DRAFT/OPEN/CLOSED | Claude | Token transactions and different costs per tested feature, as the professor asked | | `TokenLedgerServiceTest` (17), `PlaytestServiceTest` (19), `TokenModelTest`, `TokenFlowIntegrationTest` checks that all balances match the transactions; every endpoint tried with curl |
 | Formal proposal (`docs/Proposal.pdf`), updated M1 diagrams | Claude | Proposal following the six points in the guide, token flow added to the design | | Checked against the guide and the code |
 | Area B: `PlaytestSession`, `Booking`, `SessionService`, `SessionController`, `NotificationService`, tester platform on `User` | Claude | Sessions and bookings with the overlap, capacity and platform rules from issue #2, attendance for the reward rules, attendance list per tester | | `SessionServiceTest` (28), `PlaytestSessionTest` (8), `SessionBookingIntegrationTest` (2) against H2 with the sample data. Broke the overlap rule on purpose (touching counted as overlap): 2 tests failed |
+| Area C: `Report` workflow (`ReportStatus.nextStatuses`), `BugReport` details and duplicates, `FeedbackReport`, `ReportService`, `ReportController`, report DTOs and exceptions, FIXED counted as confirmed for payouts, sample reports triaged through the service | Claude | Bug and feedback reports with the triage workflow, the earliest-report-stays-original duplicate rule and the known-issues list from issue #3, built on the minimal `Report`/`BugReport` from area D | | `ReportWorkflowTest` (all 64 status pairs), `ReportServiceTest` (29), `ReportTriageIntegrationTest` (4) against H2 with the sample data. Let DUPLICATE and REJECTED move to CLOSED on purpose: 5 tests failed. Every endpoint tried with curl |
 | `PlaytestService.closePlaytest`: no closing while payouts wait | Claude | Follow-up from the review of #9 | | `closePlaytest_rejectsWhilePayoutsAreWaiting`, `TokenFlowIntegrationTest` (sample beta with a pending payout) |

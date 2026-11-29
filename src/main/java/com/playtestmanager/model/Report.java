@@ -1,5 +1,6 @@
 package com.playtestmanager.model;
 
+import com.playtestmanager.exception.InvalidStatusTransitionException;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.Entity;
@@ -21,8 +22,9 @@ import java.util.Objects;
  * Common part of everything a tester submits for a {@link Playtest}: author, status, submitted time.
  * Each report type is a subclass with its own fields, all saved in one "report" table.
  *
- * <p>Minimal version so area D can pay rewards for confirmed bugs. Area C extends it
- * (submitting reports, the triage workflow, duplicates).
+ * <p>This is the inheritance example: {@link BugReport} and {@link FeedbackReport} share the author, the status
+ * and the triage workflow, and add their own fields. The allowed status changes are defined in
+ * {@link ReportStatus#nextStatuses()}.
  */
 @Entity
 @Inheritance(strategy = InheritanceType.SINGLE_TABLE)
@@ -60,10 +62,22 @@ public abstract class Report {
         this.status = ReportStatus.NEW;
     }
 
-    /** Area C adds the rules for which status changes are allowed. */
+    /**
+     * Moves the report one step in the triage workflow.
+     *
+     * @throws InvalidStatusTransitionException if the workflow does not allow going from the current status to
+     *                                          {@code next}, e.g. NEW -> CLOSED
+     */
     public void changeStatus(ReportStatus next) {
-        this.status = Objects.requireNonNull(next, "status");
+        Objects.requireNonNull(next, "status");
+        if (!status.canMoveTo(next)) {
+            throw new InvalidStatusTransitionException(status, next);
+        }
+        this.status = next;
     }
+
+    /** "BUG" or "FEEDBACK", the same value as the report_type column. */
+    public abstract String getType();
 
     public Long getId() {
         return id;

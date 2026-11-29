@@ -190,9 +190,10 @@ class PayoutServiceTest {
         assertThat(response.featureId()).isEqualTo(40L);
     }
 
-    @Test
-    void createPayout_closedBugIsAlsoPaid() {
-        BugReport bug = bug(50L, Severity.CRITICAL, ReportStatus.CLOSED);
+    @ParameterizedTest
+    @EnumSource(value = ReportStatus.class, names = {"FIXED", "CLOSED"})
+    void createPayout_fixedOrClosedBugIsAlsoPaid(ReportStatus status) {
+        BugReport bug = bug(50L, Severity.CRITICAL, status);
         when(userService.requireUser(6L)).thenReturn(finance);
         when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
         when(payoutRepository.save(any(Payout.class))).thenAnswer(call -> call.getArgument(0));
@@ -213,8 +214,7 @@ class PayoutServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ReportStatus.class, names = {"NEW", "IN_TRIAGE", "DUPLICATE", "REJECTED", "NEEDS_INFO",
-            "FIXED"})
+    @EnumSource(value = ReportStatus.class, names = {"NEW", "IN_TRIAGE", "DUPLICATE", "REJECTED", "NEEDS_INFO"})
     void createPayout_rejectsBugThatIsNotConfirmed(ReportStatus status) {
         when(userService.requireUser(6L)).thenReturn(finance);
         when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug(50L, Severity.CRITICAL, status)));
