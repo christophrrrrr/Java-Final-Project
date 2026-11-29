@@ -12,6 +12,7 @@ import com.playtestmanager.exception.InvalidRewardRuleException;
 import com.playtestmanager.exception.ReportNotEligibleException;
 import com.playtestmanager.exception.ResourceNotFoundException;
 import com.playtestmanager.exception.UnauthorizedActionException;
+import com.playtestmanager.model.AuditRecordType;
 import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Payout;
 import com.playtestmanager.model.PayoutStatus;
@@ -54,17 +55,20 @@ public class PayoutService {
     private final PlaytestService playtestService;
     private final UserService userService;
     private final TokenLedgerService tokenLedgerService;
+    private final AuditService auditService;
     private final Clock clock;
 
     public PayoutService(PayoutRepository payoutRepository, BugReportRepository bugReportRepository,
                          TestFeatureRepository featureRepository, PlaytestService playtestService,
-                         UserService userService, TokenLedgerService tokenLedgerService, Clock clock) {
+                         UserService userService, TokenLedgerService tokenLedgerService, AuditService auditService,
+                         Clock clock) {
         this.payoutRepository = payoutRepository;
         this.bugReportRepository = bugReportRepository;
         this.featureRepository = featureRepository;
         this.playtestService = playtestService;
         this.userService = userService;
         this.tokenLedgerService = tokenLedgerService;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -84,6 +88,7 @@ public class PayoutService {
         if (!playtest.isDraft()) {
             throw new InvalidPlaytestStateException("The reward rule can only be changed while the playtest is a draft");
         }
+        String before = describeRule(playtest);
         if (request.type() == RewardRuleType.FLAT) {
             playtest.useFlatReward(required(request.flatReward(), "flatReward"));
         } else {
@@ -91,7 +96,17 @@ public class PayoutService {
                     required(request.majorReward(), "majorReward"),
                     required(request.minorReward(), "minorReward"));
         }
+        auditService.record(user, AuditRecordType.PLAYTEST, playtestId, "rewardRule", before, describeRule(playtest));
         return RewardRuleResponse.from(playtest);
+    }
+
+    /** For the audit log, e.g. "SEVERITY_BOUNTY 200/80/20" or "FLAT 50". */
+    private static String describeRule(Playtest playtest) {
+        RewardRuleResponse rule = RewardRuleResponse.from(playtest);
+        if (rule.type() == RewardRuleType.FLAT) {
+            return "FLAT " + rule.criticalReward();
+        }
+        return rule.type() + " " + rule.criticalReward() + "/" + rule.majorReward() + "/" + rule.minorReward();
     }
 
     private static long required(Long amount, String name) {
@@ -121,19 +136,21 @@ public class PayoutService {
     }
 
     public PayoutResponse approvePayout(Long userId, Long payoutId) {
-        requireFinance(userId);
+        User finance = requireFinance(userId);
         Payout payout = requirePayout(payoutId);
         if (payout.getStatus() != PayoutStatus.PENDING) {
             throw new InvalidPayoutStateException("Payout " + payoutId + " is " + payout.getStatus()
                     + ", only a pending payout can be approved");
         }
         payout.approve();
+        auditService.record(finance, AuditRecordType.PAYOUT, payoutId, "status", PayoutStatus.PENDING,
+                payout.getStatus());
         return PayoutResponse.from(payout);
     }
 
     /** Moves the tokens. If the feature's pot is too small, the ledger throws and nothing changes. */
     public PayoutResponse payPayout(Long userId, Long payoutId) {
-        requireFinance(userId);
+        User finance = requireFinance(userId);
         Payout payout = requirePayout(payoutId);
         if (payout.getStatus() != PayoutStatus.APPROVED) {
             throw new InvalidPayoutStateException("Payout " + payoutId + " is " + payout.getStatus()
@@ -143,6 +160,8 @@ public class PayoutService {
         tokenLedgerService.payReward(userId, payout.getFeature().getId(),
                 new RewardRequest(payout.getTester().getId(), payout.getTokens(), note));
         payout.markPaid(now());
+        auditService.record(finance, AuditRecordType.PAYOUT, payoutId, "status", PayoutStatus.APPROVED,
+                payout.getStatus());
         return PayoutResponse.from(payout);
     }
 
@@ -185,11 +204,12 @@ public class PayoutService {
                 left, features);
     }
 
-    private void requireFinance(Long userId) {
+    private User requireFinance(Long userId) {
         User user = userService.requireUser(userId);
         if (!user.hasRole(Role.FINANCE)) {
             throw new UnauthorizedActionException("Only finance can handle payouts");
         }
+        return user;
     }
 
     private Payout requirePayout(Long payoutId) {

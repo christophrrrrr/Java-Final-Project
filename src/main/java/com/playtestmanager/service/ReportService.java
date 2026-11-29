@@ -8,6 +8,7 @@ import com.playtestmanager.exception.InvalidDuplicateException;
 import com.playtestmanager.exception.InvalidReportStateException;
 import com.playtestmanager.exception.ResourceNotFoundException;
 import com.playtestmanager.exception.UnauthorizedActionException;
+import com.playtestmanager.model.AuditRecordType;
 import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.FeedbackReport;
 import com.playtestmanager.model.Playtest;
@@ -47,6 +48,9 @@ import java.util.Set;
  *   <li>a tester sees their own reports and the confirmed reports of others; the game's developer, QA leads,
  *       finance and admins see all reports of a playtest</li>
  *   <li>the known-issues list of a build shows its VERIFIED bugs, title and severity only</li>
+ *   <li>area E: every triage action takes or renews the QA lead's record lock ({@link RecordLockService}); while
+ *       someone else holds it the change is refused with 409. The lock is dropped once the report is final.</li>
+ *   <li>area E: every status and severity change is written to the audit log ({@link AuditService})</li>
  * </ul>
  */
 @Service
@@ -66,17 +70,22 @@ public class ReportService {
     private final BuildRepository buildRepository;
     private final PlaytestService playtestService;
     private final UserService userService;
+    private final RecordLockService lockService;
+    private final AuditService auditService;
     private final Clock clock;
 
     public ReportService(ReportRepository reportRepository, BugReportRepository bugReportRepository,
                          TestFeatureRepository featureRepository, BuildRepository buildRepository,
-                         PlaytestService playtestService, UserService userService, Clock clock) {
+                         PlaytestService playtestService, UserService userService, RecordLockService lockService,
+                         AuditService auditService, Clock clock) {
         this.reportRepository = reportRepository;
         this.bugReportRepository = bugReportRepository;
         this.featureRepository = featureRepository;
         this.buildRepository = buildRepository;
         this.playtestService = playtestService;
         this.userService = userService;
+        this.lockService = lockService;
+        this.auditService = auditService;
         this.clock = clock;
     }
 
@@ -149,7 +158,11 @@ public class ReportService {
                     "Use POST /api/bug-reports/" + reportId + "/duplicate with the original report to mark a duplicate");
         }
         requireMayMove(user, report, next);
+        holdLock(user, report);
+        ReportStatus before = report.getStatus();
         report.changeStatus(next);
+        auditService.record(user, AuditRecordType.REPORT, reportId, "status", before, next);
+        releaseIfFinal(report);
         return ReportResponse.from(report);
     }
 
@@ -158,7 +171,8 @@ public class ReportService {
      * its original, so every duplicate points straight at the earliest report.
      */
     public ReportResponse markDuplicate(Long userId, Long bugReportId, Long originalId) {
-        requireQaLead(userService.requireUser(userId));
+        User qaLead = userService.requireUser(userId);
+        requireQaLead(qaLead);
         BugReport bug = requireBugReport(bugReportId);
         BugReport original = requireBugReport(originalId);
         while (original.getStatus() == ReportStatus.DUPLICATE && original.getDuplicateOf() != null) {
@@ -180,23 +194,51 @@ public class ReportService {
                     + original.getId() + ", so " + bug.getId() + " stays the original. Mark " + original.getId()
                     + " as a duplicate of " + bug.getId() + " instead");
         }
+        lockService.claim(qaLead, bug);
+        ReportStatus before = bug.getStatus();
         bug.markDuplicateOf(original);
+        auditService.record(qaLead, AuditRecordType.REPORT, bugReportId, "status", before,
+                bug.getStatus() + " of report " + original.getId());
+        releaseIfFinal(bug);
         return ReportResponse.from(bug);
     }
 
     /** The QA lead corrects a bug's severity, only until it is verified. */
     public ReportResponse changeSeverity(Long userId, Long bugReportId, Severity severity) {
-        requireQaLead(userService.requireUser(userId));
+        User qaLead = userService.requireUser(userId);
+        requireQaLead(qaLead);
         BugReport bug = requireBugReport(bugReportId);
         if (!SEVERITY_EDITABLE.contains(bug.getStatus())) {
             throw new InvalidReportStateException("Bug report " + bugReportId + " is " + bug.getStatus()
                     + ", the severity can only be changed before it is verified");
         }
+        lockService.claim(qaLead, bug);
+        Severity before = bug.getSeverity();
         bug.changeSeverity(severity);
+        auditService.record(qaLead, AuditRecordType.REPORT, bugReportId, "severity", before, severity);
         return ReportResponse.from(bug);
     }
 
     // --- helpers ---
+
+    /**
+     * A QA lead takes or renews the lock. The developer marking FIXED is not triaging, so they don't take it,
+     * but they are still refused while a QA lead holds it.
+     */
+    private void holdLock(User user, Report report) {
+        if (user.hasRole(Role.QA_LEAD)) {
+            lockService.claim(user, report);
+        } else {
+            lockService.requireNotLockedByOther(user, report);
+        }
+    }
+
+    /** Nobody triages a final report any more, so its lock would only block others until it expires. */
+    private void releaseIfFinal(Report report) {
+        if (report.getStatus().isFinal()) {
+            lockService.release(report);
+        }
+    }
 
     /** QA leads make every step; the game's developer may only mark a verified bug as fixed. */
     private void requireMayMove(User user, Report report, ReportStatus next) {

@@ -14,8 +14,9 @@ import java.util.Objects;
 /**
  * A login account. Every user has one {@link Role}.
  *
- * <p>Minimal version so area A can link games to their owner. Area E extends it (email, login).
- * Area B added the {@link Platform} a tester plays on, so bookings can check it against the session.
+ * <p>Area A added the minimal version so games can be linked to their owner, area B added the {@link Platform} a
+ * tester plays on, area E added the email. What each role may do is checked in the services, which throw
+ * {@code UnauthorizedActionException} (403).
  */
 @Entity
 @Table(name = "app_user") // "user" is a reserved word in H2
@@ -34,6 +35,9 @@ public class User {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Role role;
+
+    @Column(unique = true, length = 120)
+    private String email;
 
     /** The platform a tester plays on. Empty for users who don't test. */
     @Enumerated(EnumType.STRING)
@@ -56,6 +60,11 @@ public class User {
         this.platform = platform;
     }
 
+    /** Sets or changes the contact email. Blank means no email. */
+    public void changeEmail(String newEmail) {
+        this.email = newEmail == null || newEmail.isBlank() ? null : newEmail.strip();
+    }
+
     public boolean hasRole(Role expected) {
         return role == expected;
     }
@@ -74,6 +83,10 @@ public class User {
 
     public Role getRole() {
         return role;
+    }
+
+    public String getEmail() {
+        return email;
     }
 
     public Platform getPlatform() {
