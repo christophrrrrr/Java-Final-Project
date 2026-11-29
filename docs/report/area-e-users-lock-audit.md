@@ -1,7 +1,7 @@
 # Area E: Users, access rules, record lock and audit log (Will Kaspersen)
 
 Material for the final report, the demo and the Q&A. Issue #5. Built by Will Kaspersen on top of area C
-(PR #12). Elshan Ragimov presents it, so section 2 and 3 are written for him.
+(PR #12). Elshan Ragimov presents it, so sections 2 and 3 are the script and Q&A to present from.
 
 ## 1. Report section (copy into the report PDF)
 
