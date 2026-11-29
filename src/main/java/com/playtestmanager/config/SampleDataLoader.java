@@ -47,7 +47,7 @@ import java.time.LocalTime;
  *
  * <p>Tokens are moved through the services, not saved directly, so every balance has matching transactions.
  *
- * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin.
+ * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin, 8 tester.
  */
 @Component
 public class SampleDataLoader implements CommandLineRunner {
@@ -111,6 +111,7 @@ public class SampleDataLoader implements CommandLineRunner {
         userRepository.save(new User("quinn.qa", "Quinn Larsen", Role.QA_LEAD));
         User fiona = userRepository.save(new User("fiona.finance", "Fiona Hale", Role.FINANCE));
         userRepository.save(new User("adam.admin", "Adam Brooks", Role.ADMIN));
+        userRepository.save(new User("mia.tester", "Mia Chen", Role.TESTER, Platform.WINDOWS));
 
         Game lantern = gameRepository.save(new Game("Lantern Keeper",
                 "A puzzle platformer about guiding light through a flooded tower.", "Puzzle platformer", alex, now));

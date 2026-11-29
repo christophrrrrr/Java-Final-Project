@@ -63,6 +63,7 @@ There's no login yet (area E), so every request that changes something says who 
 | 5 | Quinn Larsen | QA lead |
 | 6 | Fiona Hale | Finance |
 | 7 | Adam Brooks | Admin |
+| 8 | Mia Chen | Tester on Windows |
 
 ```bash
 curl localhost:8080/api/games
@@ -132,6 +133,8 @@ A booking is refused (409) when it overlaps another booking of the same tester, 
 the tester's platform is not the session's. Sessions that touch (10:00-11:00 and 11:00-12:00) are fine.
 Booking writes a mock reminder to the log. A tester cancels before the start with `POST /api/bookings/{id}/cancel`;
 after the start the developer records `POST /api/bookings/{id}/attended` or `/no-show`.
+`GET /api/playtests/{id}/attendance` shows per tester how many sessions they attended and missed (developer
+and finance only).
 
 Sample data: Lantern Keeper (playtest 1, Windows) has sessions 1 (tomorrow 10:00-11:00, Tina booked) and
 2 (11:00-12:00, one place). Orbit Rush (playtest 3, Android) has session 3 (yesterday, Leo attended) and session 4.
@@ -140,7 +143,9 @@ Sample data: Lantern Keeper (playtest 1, Windows) has sessions 1 (tomorrow 10:00
 curl localhost:8080/api/playtests/1/sessions
 curl -X POST localhost:8080/api/sessions/2/bookings -H "X-User-Id: 3"   # Tina books 11:00, touching is fine
 curl -X POST localhost:8080/api/sessions/2/bookings -H "X-User-Id: 4"   # 409: Leo plays on Android
+curl -X POST localhost:8080/api/sessions/2/bookings -H "X-User-Id: 8"   # 409: Tina took the only place
 curl localhost:8080/api/bookings -H "X-User-Id: 3"                      # Tina's bookings
+curl localhost:8080/api/playtests/3/attendance -H "X-User-Id: 6"        # finance: Leo attended 1 session
 ```
 
 All endpoints are listed in Swagger UI.
@@ -185,4 +190,4 @@ fields, the JPA mapping and the relationships for their part.
 | Area A: controllers, DTOs, `SampleDataLoader`, extra cases in `GlobalExceptionHandler` | Claude | REST endpoints, request validation, invented sample data, 400 for a missing `X-User-Id` header | | `RequestValidationTest`, plus every error case tried with curl against the running app |
 | Token flow: `Wallet`, `TokenTransaction`, `TestFeature`, `FeatureType`, `TokenLedgerService`, `TokenController`, playtest DRAFT/OPEN/CLOSED | Claude | Token transactions and different costs per tested feature, as the professor asked | | `TokenLedgerServiceTest` (17), `PlaytestServiceTest` (19), `TokenModelTest`, `TokenFlowIntegrationTest` checks that all balances match the transactions; every endpoint tried with curl |
 | Formal proposal (`docs/Proposal.pdf`), updated M1 diagrams | Claude | Proposal following the six points in the guide, token flow added to the design | | Checked against the guide and the code |
-| Area B: `PlaytestSession`, `Booking`, `SessionService`, `SessionController`, `NotificationService`, tester platform on `User` | Claude | Sessions and bookings with the overlap, capacity and platform rules from issue #2, attendance for the reward rules | | `SessionServiceTest` (26), `PlaytestSessionTest` (8), `SessionBookingIntegrationTest` (2) against H2 with the sample data. Broke the overlap rule on purpose (touching counted as overlap): 2 tests failed |
+| Area B: `PlaytestSession`, `Booking`, `SessionService`, `SessionController`, `NotificationService`, tester platform on `User` | Claude | Sessions and bookings with the overlap, capacity and platform rules from issue #2, attendance for the reward rules, attendance list per tester | | `SessionServiceTest` (28), `PlaytestSessionTest` (8), `SessionBookingIntegrationTest` (2) against H2 with the sample data. Broke the overlap rule on purpose (touching counted as overlap): 2 tests failed |
