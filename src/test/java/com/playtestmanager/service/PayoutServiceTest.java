@@ -235,6 +235,48 @@ class PayoutServiceTest {
     }
 
     @Test
+    void createPayout_rejectsBugOfAClosedPlaytest() {
+        // Arrange: the pot was already refunded, so this payout could never be paid
+        Playtest closed = TestData.closedPlaytest(30L, build);
+        TestFeature feature = TestData.feature(40L, closed, FeatureType.BOSS_FIGHT);
+        BugReport bug = TestData.bugReport(50L, feature, tester, Severity.MAJOR, ReportStatus.VERIFIED);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+
+        // Act + Assert
+        assertThrows(InvalidPlaytestStateException.class, () -> service.createPayout(6L, 50L));
+        verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void createPayout_rejectsRewardBiggerThanWhatIsLeftAfterWaitingPayouts() {
+        // Arrange: the boss fight pot has 800; 700 is already promised to a waiting payout
+        BugReport bug = bug(50L, Severity.CRITICAL, ReportStatus.VERIFIED);
+        Payout waiting = new Payout(bug(51L, Severity.CRITICAL, ReportStatus.VERIFIED), 700, TestData.NOW);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.findByFeatureIdAndStatusNot(40L, PayoutStatus.PAID)).thenReturn(List.of(waiting));
+
+        // Act + Assert: a critical bounty of 200 does not fit in the 100 that is left
+        FeatureBudgetExceededException ex = assertThrows(FeatureBudgetExceededException.class,
+                () -> service.createPayout(6L, 50L));
+        assertThat(ex.getMessage()).contains("200").contains("100");
+        verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void createPayout_allowsRewardThatExactlyFillsTheRestOfThePot() {
+        BugReport bug = bug(50L, Severity.CRITICAL, ReportStatus.VERIFIED);
+        Payout waiting = new Payout(bug(51L, Severity.CRITICAL, ReportStatus.VERIFIED), 600, TestData.NOW);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.findByFeatureIdAndStatusNot(40L, PayoutStatus.PAID)).thenReturn(List.of(waiting));
+        when(payoutRepository.save(any(Payout.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertThat(service.createPayout(6L, 50L).tokens()).isEqualTo(200);
+    }
+
+    @Test
     void createPayout_rejectsUserWhoIsNotFinance() {
         when(userService.requireUser(5L)).thenReturn(qaLead);
 

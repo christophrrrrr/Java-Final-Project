@@ -6,6 +6,7 @@ import com.playtestmanager.dto.RewardRuleRequest;
 import com.playtestmanager.dto.RewardRuleResponse;
 import com.playtestmanager.dto.TokenOverviewResponse;
 import com.playtestmanager.dto.TokenOverviewResponse.FeatureTokens;
+import com.playtestmanager.exception.FeatureBudgetExceededException;
 import com.playtestmanager.exception.InvalidPayoutStateException;
 import com.playtestmanager.exception.InvalidPlaytestStateException;
 import com.playtestmanager.exception.InvalidRewardRuleException;
@@ -40,6 +41,8 @@ import java.util.List;
  *   <li>reward amounts must be greater than 0</li>
  *   <li>only verified bug reports (and later FIXED or CLOSED) earn a reward; duplicates and rejected reports earn nothing</li>
  *   <li>a bug report gets at most one payout, so it is never paid twice</li>
+ *   <li>payouts are only created while the playtest is open, and the payouts still waiting for a feature can
+ *       never add up to more than its pot has left, so every payout that is created can also be paid</li>
  *   <li>only finance creates, approves and pays payouts: PENDING -> APPROVED -> PAID</li>
  *   <li>paying goes through TokenLedgerService.payReward, so a payout never takes more than the feature has left</li>
  * </ul>
@@ -115,7 +118,17 @@ public class PayoutService {
         if (payoutRepository.existsByBugReportId(bugReportId)) {
             throw new ReportNotEligibleException("Bug report " + bugReportId + " already has a payout");
         }
-        long tokens = bug.getPlaytest().getRewardRule().rewardFor(bug.getSeverity());
+        Playtest playtest = bug.getPlaytest();
+        if (!playtest.isOpen()) {
+            throw new InvalidPlaytestStateException("Playtest " + playtest.getId() + " is " + playtest.getStatus()
+                    + ", payouts can only be created while it is open");
+        }
+        long tokens = playtest.getRewardRule().rewardFor(bug.getSeverity());
+        TestFeature feature = bug.getFeature();
+        long available = feature.getTokensLeft() - tokensWaiting(feature);
+        if (tokens > available) {
+            throw new FeatureBudgetExceededException(feature.getName(), tokens, available);
+        }
         Payout payout = new Payout(bug, tokens, now());
         return PayoutResponse.from(payoutRepository.save(payout));
     }
@@ -183,6 +196,13 @@ public class PayoutService {
         long funded = playtest.isDraft() ? 0 : playtest.getTokenCost();
         return new TokenOverviewResponse(playtest.getId(), playtest.getStatus(), funded, paid, pending, refunded,
                 left, features);
+    }
+
+    /** Tokens of the feature's payouts that are PENDING or APPROVED: promised, but still in the pot. */
+    private long tokensWaiting(TestFeature feature) {
+        return payoutRepository.findByFeatureIdAndStatusNot(feature.getId(), PayoutStatus.PAID).stream()
+                .mapToLong(Payout::getTokens)
+                .sum();
     }
 
     private void requireFinance(Long userId) {
