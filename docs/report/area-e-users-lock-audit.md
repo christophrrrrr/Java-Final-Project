@@ -1,7 +1,7 @@
-# Area E: Users, access rules, record lock and audit log
+# Area E: Users, access rules, record lock and audit log (Will Kaspersen)
 
-Material for the final report, the demo and the Q&A. Issue #5. Owner in the README: Elshan Ragimov. This part
-was built by Will Kaspersen on top of area C (PR #12), so the team should agree who presents it.
+Material for the final report, the demo and the Q&A. Issue #5. Built by Will Kaspersen on top of area C
+(PR #12). Elshan Ragimov presents it, so section 2 and 3 are written for him.
 
 ## 1. Report section (copy into the report PDF)
 
