@@ -103,7 +103,7 @@ Each playtest has a reward rule that decides what a confirmed bug earns (Strateg
 The developer who owns the game can change the rule while the playtest is still a draft:
 `PUT /api/playtests/{id}/reward-rule`. Amounts must be greater than 0.
 
-Only VERIFIED or CLOSED bug reports are paid. Duplicates and rejected reports get nothing, and every bug is paid
+Only VERIFIED bug reports are paid (and the ones after it: FIXED and CLOSED). Duplicates and rejected reports get nothing, and every bug is paid
 at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Paying takes the tokens out of the pot
 of the feature the bug was found in, and never more than that pot has left.
 
@@ -123,6 +123,37 @@ curl localhost:8080/api/playtests/3/token-overview
 curl -X POST localhost:8080/api/payouts/3/approve -H "X-User-Id: 6"
 curl -X POST localhost:8080/api/payouts/3/pay -H "X-User-Id: 6"
 curl -X POST localhost:8080/api/bug-reports/3/payout -H "X-User-Id: 6"   # 409: bug 3 is a duplicate
+```
+
+### Reports and triage
+
+Testers submit a bug (`POST /api/playtests/{id}/bug-reports`: feature, title, severity, steps to reproduce,
+expected and actual result) or feedback (`POST /api/playtests/{id}/feedback-reports`: fun and difficulty 1-5,
+comments) while the playtest is OPEN. Both are a `Report`; every report goes through the same workflow:
+
+```
+NEW -> IN_TRIAGE -> VERIFIED -> FIXED -> CLOSED
+                 -> DUPLICATE | REJECTED        (final)
+                 -> NEEDS_INFO -> IN_TRIAGE
+```
+
+Any other change is refused with 409. The QA lead makes every step with `POST /api/reports/{id}/status`; the
+game's developer may also mark a VERIFIED bug FIXED. A duplicate needs its original:
+`POST /api/bug-reports/{id}/duplicate` with `{"originalId": ...}`, and the earliest report always stays the
+original. The QA lead can correct the severity until the bug is verified: `PUT /api/bug-reports/{id}/severity`.
+A tester sees their own reports and the confirmed bugs of others; the developer, QA lead, finance and admin see
+everything. `GET /api/builds/{id}/known-issues` lists a build's verified bugs (title and severity only).
+
+Sample data: on the Orbit Rush beta (playtest 3) Quinn verified bugs 1, 2 and 4, marked 3 as a duplicate of 2,
+and left 5 NEW. Report 6 is Leo's feedback.
+
+```bash
+curl localhost:8080/api/builds/3/known-issues
+curl localhost:8080/api/playtests/3/reports -H "X-User-Id: 4"                 # Leo: no NEW report of Tina's
+curl -X POST localhost:8080/api/reports/5/status -H "X-User-Id: 5" -H "Content-Type: application/json" \
+     -d '{"status":"CLOSED"}'                                                 # 409: NEW -> CLOSED
+curl -X POST localhost:8080/api/reports/5/status -H "X-User-Id: 5" -H "Content-Type: application/json" \
+     -d '{"status":"IN_TRIAGE"}'
 ```
 
 ### Sessions and bookings
