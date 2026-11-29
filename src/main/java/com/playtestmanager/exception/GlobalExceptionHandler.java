@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -65,6 +66,15 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
                                                             HttpServletRequest request) {
         return build(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName(), request, null);
+    }
+
+    /** Two requests changed the same record at the same moment, e.g. a wallet ({@code @Version} on Wallet). */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConcurrentChange(OptimisticLockingFailureException ex,
+                                                                HttpServletRequest request) {
+        log.warn("Concurrent change on {}: {}", request.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.CONFLICT, "Someone else changed this at the same time, please try again",
+                request, null);
     }
 
     /**

@@ -19,6 +19,10 @@ actor Admin as admin
 rectangle "Playtest Manager" {
   usecase "Manage games and builds" as UC1
   usecase "Create / close playtest" as UC2
+  usecase "Add features to test" as UC2b
+  usecase "Open playtest" as UC2c
+  usecase "Buy tokens" as UC2d
+  usecase "Pay with tokens" as UCpay
   usecase "Schedule sessions" as UC3
   usecase "Mark bug as fixed" as UC4
 
@@ -27,15 +31,17 @@ rectangle "Playtest Manager" {
   usecase "Submit feedback" as UC7
   usecase "View known issues" as UC8
   usecase "Confirm fix" as UC9
+  usecase "Cash out tokens" as UC9b
+  usecase "View wallet and transactions" as UCwallet
 
   usecase "Triage report" as UC10
   usecase "Lock report for triage" as UC11
   usecase "Mark duplicate" as UC12
 
-  usecase "Set budget and reward rule" as UC13
+  usecase "Set reward rule" as UC13
   usecase "Calculate payouts" as UC14
-  usecase "Approve and record payout" as UC15
-  usecase "View budget overview" as UC16
+  usecase "Approve and pay reward" as UC15
+  usecase "View token flow overview" as UC16
 
   usecase "Manage user accounts" as UC17
   usecase "View audit log" as UC18
@@ -45,12 +51,19 @@ dev --> UC1
 dev --> UC2
 dev --> UC3
 dev --> UC4
+dev --> UC2b
+dev --> UC2c
+dev --> UC2d
+dev --> UCwallet
+UC2c ..> UCpay : <<include>>
 
 tester --> UC5
 tester --> UC6
 tester --> UC7
 tester --> UC8
 tester --> UC9
+tester --> UC9b
+tester --> UCwallet
 
 qa --> UC10
 qa --> UC12

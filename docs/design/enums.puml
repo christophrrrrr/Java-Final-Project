@@ -24,8 +24,24 @@ enum Platform {
   WEB
 }
 enum PlaytestStatus {
+  DRAFT
   OPEN
   CLOSED
+}
+enum FeatureType {
+  UI_AND_MENUS (200)
+  TUTORIAL (300)
+  LEVEL (500)
+  BOSS_FIGHT (800)
+  PERFORMANCE (1000)
+  MULTIPLAYER (1500)
+}
+enum TransactionType {
+  PURCHASE
+  FUND_PLAYTEST
+  REWARD
+  REFUND
+  CASH_OUT
 }
 enum SessionStatus {
   SCHEDULED

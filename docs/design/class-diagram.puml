@@ -28,11 +28,24 @@ package "Area A: Games & playtests" #F7F9FC {
   class Playtest {
     - id : Long
     - title : String
-    - budget : BigDecimal
+    - tokenCost : long
     - startDate : LocalDate
     - endDate : LocalDate
     - status : PlaytestStatus
+    + addFeatureCost(tokens)
+    + open()
     + close()
+  }
+  class TestFeature {
+    - id : Long
+    - name : String
+    - type : FeatureType
+    - tokenCost : long
+    - tokensPaid : long
+    - tokensRefunded : long
+    + getTokensLeft() : long
+    + payOut(tokens)
+    + refundRemaining() : long
   }
 }
 
@@ -75,21 +88,37 @@ package "Area C: Reports & triage" #FCF8F7 {
   }
 }
 
-package "Area D: Rewards & payouts" #FCFAF2 {
+package "Area D: Tokens, rewards & payouts" #FCFAF2 {
+  class Wallet {
+    - id : Long
+    - balance : long
+    - version : Long
+    + canAfford(tokens) : boolean
+    + credit(tokens)
+    + debit(tokens)
+  }
+  class TokenTransaction {
+    - id : Long
+    - type : TransactionType
+    - tokens : long
+    - euroAmount : BigDecimal
+    - note : String
+    - createdAt : LocalDateTime
+  }
   interface RewardRule {
-    + calculate(bugs, sessions) : BigDecimal
+    + calculate(bugs, sessions) : long
   }
   class FlatPerSessionRule {
-    - amountPerSession : BigDecimal
+    - tokensPerSession : long
   }
   class SeverityBountyRule {
-    - critical : BigDecimal
-    - major : BigDecimal
-    - minor : BigDecimal
+    - critical : long
+    - major : long
+    - minor : long
   }
   class Payout {
     - id : Long
-    - amount : BigDecimal
+    - tokens : long
     - status : PayoutStatus
     - createdAt : LocalDateTime
     - paidAt : LocalDateTime
@@ -125,6 +154,7 @@ package "Area E: Users, lock & audit" #F8F7FC {
 User "1" -- "0..*" Game : owns >
 Game "1" *-- "0..*" Build
 Build "1" *-- "0..*" Playtest
+Playtest "1" *-- "1..*" TestFeature
 Playtest "1" *-- "0..*" PlaytestSession
 Playtest "1" o-- "1" RewardRule : uses >
 PlaytestSession "1" *-- "0..*" Booking
@@ -134,10 +164,17 @@ Report "0..*" -- "1" User : author >
 Report <|-- BugReport
 Report <|-- FeedbackReport
 BugReport "0..*" --> "0..1" BugReport : duplicateOf >
+BugReport "0..*" --> "1" TestFeature : foundIn >
 RewardRule <|.. FlatPerSessionRule
 RewardRule <|.. SeverityBountyRule
 Playtest "1" -- "0..*" Payout
 Payout "0..*" -- "1" User : tester >
+Payout "0..*" --> "1" TestFeature : paidFrom >
+User "1" -- "0..1" Wallet
+TokenTransaction "0..*" --> "0..1" User : from >
+TokenTransaction "0..*" --> "0..1" User : to >
+TokenTransaction "0..*" --> "0..1" Playtest
+TokenTransaction "0..*" --> "0..1" TestFeature
 RecordLock "0..1" -- "1" Report : locks >
 RecordLock "0..*" -- "1" User : lockedBy >
 AuditEntry "0..*" -- "1" User : changedBy >

@@ -1,26 +1,29 @@
 # Playtest Manager
 
 A system where game developers get their games playtested. Testers book a session, play the game,
-report bugs, and get a (simulated) reward for every real bug they find. It's the medical center case
-from the brief, but for game dev.
+report bugs, and earn tokens for every real bug they find. Developers pay for a playtest in tokens, and
+each feature they want tested has its own price. It's the medical center case from the brief, but for
+game dev. All money is simulated.
 
 ## Docs
 
-- [`docs/Proposal.pdf`](docs/Proposal.pdf): the project proposal (M0)
-- [`docs/M1-Design.pdf`](docs/M1-Design.pdf): requirements, use cases, class diagram, ER diagram (M1). The diagram sources are in [`docs/design/`](docs/design/) (PlantUML).
+- [`docs/Proposal.pdf`](docs/Proposal.pdf): the formal project proposal, following the six points in the guide
+- [`docs/M1-Design.pdf`](docs/M1-Design.pdf): requirements, use cases, class diagram, token flow, ER diagram (M1).
+  The diagram sources are in [`docs/design/`](docs/design/) (PlantUML), together with the scripts that build both PDFs.
 - [`docs/brief/`](docs/brief/): the course brief and grading rubric
 
 ## Team and areas
 
-Every area has a GitHub issue with its task list. Pick an area in the group chat and assign yourself to its issue.
+Every area has a GitHub issue with its task list. The owners for B to E are a first guess, swap in the group chat if
+you want a different area, then assign yourself to its issue.
 
 | Area | What | Issue | Owner |
 | --- | --- | --- | --- |
 | A | Games, builds, playtests, sample data | [#1](../../issues/1) | Christoph Rintz |
-| B | Sessions and bookings (conflict checks) | [#2](../../issues/2) | TBD |
-| C | Reports and triage workflow (inheritance) | [#3](../../issues/3) | TBD |
-| D | Reward rules, payouts, budget (Strategy) | [#4](../../issues/4) | TBD |
-| E | Users, access rules, record lock, audit log | [#5](../../issues/5) | TBD |
+| B | Sessions and bookings (conflict checks) | [#2](../../issues/2) | Kiril Petrovski |
+| C | Reports and triage workflow (inheritance) | [#3](../../issues/3) | Will Kaspersen |
+| D | Tokens, reward rules, payouts (Strategy) | [#4](../../issues/4) | Declan van Dam |
+| E | Users, access rules, record lock, audit log | [#5](../../issues/5) | Elshan Ragimov |
 
 Team: Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov.
 
@@ -53,10 +56,10 @@ There's no login yet (area E), so every request that changes something says who 
 
 | Id | User | Role |
 | --- | --- | --- |
-| 1 | Alex Rivera | Developer (owns "Lantern Keeper") |
-| 2 | Sam Okafor | Developer (owns "Orbit Rush") |
-| 3 | Tina Park | Tester |
-| 4 | Leo Novak | Tester |
+| 1 | Alex Rivera | Developer (owns "Lantern Keeper", 2000 tokens) |
+| 2 | Sam Okafor | Developer (owns "Orbit Rush", 1500 tokens) |
+| 3 | Tina Park | Tester (200 tokens) |
+| 4 | Leo Novak | Tester (80 tokens) |
 | 5 | Quinn Larsen | QA lead |
 | 6 | Fiona Hale | Finance |
 | 7 | Adam Brooks | Admin |
@@ -67,6 +70,58 @@ curl -X POST localhost:8080/api/games -H "X-User-Id: 1" -H "Content-Type: applic
      -d '{"title":"Moss Garden","genre":"Cozy sim"}'
 # 403: a tester can't create games
 curl -X POST localhost:8080/api/games -H "X-User-Id: 3" -H "Content-Type: application/json" -d '{"title":"x"}'
+```
+
+### Tokens
+
+1 token = 0.10 EUR (simulated). Tokens move like this:
+
+1. A developer buys tokens: `POST /api/wallet/purchases`.
+2. They create a playtest (it starts as a DRAFT) and add the features to test:
+   `POST /api/playtests/{id}/features`. Each feature type has its own price, see `GET /api/feature-types`.
+3. Opening the playtest takes the total from their wallet: `POST /api/playtests/{id}/open`.
+4. Finance pays a tester for a confirmed bug out of that feature's pot, through a payout (see below).
+5. Closing the playtest gives the tokens that were not paid out back: `POST /api/playtests/{id}/close`.
+6. Testers swap tokens for euros: `POST /api/wallet/cash-outs`.
+
+Every step is saved as a transaction: `GET /api/wallet` and `GET /api/wallet/transactions` show your own.
+
+```bash
+curl localhost:8080/api/wallet -H "X-User-Id: 1"
+curl -X POST localhost:8080/api/playtests/2/open -H "X-User-Id: 1"          # Alex pays 800 for the boss fight draft
+```
+
+### Rewards and payouts
+
+Each playtest has a reward rule that decides what a confirmed bug earns (Strategy pattern):
+
+- `SEVERITY_BOUNTY` (the default): 200 tokens for a critical bug, 80 for a major one, 20 for a minor one
+  (20 / 8 / 2 euros). The developer can change the amounts.
+- `FLAT`: the same amount for every bug.
+
+The developer who owns the game can change the rule while the playtest is still a draft:
+`PUT /api/playtests/{id}/reward-rule`. Amounts must be greater than 0.
+
+Only VERIFIED or CLOSED bug reports are paid. Duplicates and rejected reports get nothing, and every bug is paid
+at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Paying takes the tokens out of the pot
+of the feature the bug was found in, and never more than that pot has left.
+
+| What | Endpoint |
+| --- | --- |
+| Create a payout for a bug (finance) | `POST /api/bug-reports/{id}/payout` |
+| Approve it (finance) | `POST /api/payouts/{id}/approve` |
+| Pay it (finance) | `POST /api/payouts/{id}/pay` |
+| A playtest's payouts | `GET /api/playtests/{id}/payouts` |
+| Funded, paid, pending and left, per feature | `GET /api/playtests/{id}/token-overview` |
+
+The sample data has five bug reports on the Orbit Rush beta (playtest 3). Two are already paid (Tina 200, Leo 80),
+one has a payout of 20 waiting (payout 3), one is a duplicate and one is still NEW.
+
+```bash
+curl localhost:8080/api/playtests/3/token-overview
+curl -X POST localhost:8080/api/payouts/3/approve -H "X-User-Id: 6"
+curl -X POST localhost:8080/api/payouts/3/pay -H "X-User-Id: 6"
+curl -X POST localhost:8080/api/bug-reports/3/payout -H "X-User-Id: 6"   # 409: bug 3 is a duplicate
 ```
 
 All endpoints are listed in Swagger UI.
@@ -109,3 +164,5 @@ fields, the JPA mapping and the relationships for their part.
 | Area A: `Game`, `Build`, `Playtest`, minimal `User` | Claude | Entities from our class diagram | | Used by the service tests and the sample data |
 | Area A: `GameService`, `PlaytestService` | Claude | Services with the ownership, duplicate version and date rules from issue #1 | | `GameServiceTest`, `PlaytestServiceTest` (20 tests). Broke the date rule on purpose: 2 tests failed |
 | Area A: controllers, DTOs, `SampleDataLoader`, extra cases in `GlobalExceptionHandler` | Claude | REST endpoints, request validation, invented sample data, 400 for a missing `X-User-Id` header | | `RequestValidationTest`, plus every error case tried with curl against the running app |
+| Token flow: `Wallet`, `TokenTransaction`, `TestFeature`, `FeatureType`, `TokenLedgerService`, `TokenController`, playtest DRAFT/OPEN/CLOSED | Claude | Token transactions and different costs per tested feature, as the professor asked | | `TokenLedgerServiceTest` (17), `PlaytestServiceTest` (19), `TokenModelTest`, `TokenFlowIntegrationTest` checks that all balances match the transactions; every endpoint tried with curl |
+| Formal proposal (`docs/Proposal.pdf`), updated M1 diagrams | Claude | Proposal following the six points in the guide, token flow added to the design | | Checked against the guide and the code |
