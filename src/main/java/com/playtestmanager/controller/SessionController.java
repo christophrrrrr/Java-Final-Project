@@ -1,5 +1,6 @@
 package com.playtestmanager.controller;
 
+import com.playtestmanager.dto.AttendanceResponse;
 import com.playtestmanager.dto.BookingResponse;
 import com.playtestmanager.dto.SessionRequest;
 import com.playtestmanager.dto.SessionResponse;
@@ -38,6 +39,13 @@ public class SessionController {
     @GetMapping("/playtests/{playtestId}/sessions")
     public List<SessionResponse> listSessions(@PathVariable Long playtestId) {
         return sessionService.listSessions(playtestId);
+    }
+
+    /** Attended and missed sessions per tester: for the game's developer and finance. */
+    @GetMapping("/playtests/{playtestId}/attendance")
+    public List<AttendanceResponse> getAttendance(@RequestHeader(ApiHeaders.USER_ID) Long userId,
+                                                  @PathVariable Long playtestId) {
+        return sessionService.getAttendance(userId, playtestId);
     }
 
     @GetMapping("/sessions/{sessionId}")

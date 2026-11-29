@@ -51,6 +51,8 @@ class SessionBookingIntegrationTest {
     void attendedBookings_listsWhoPlayedInThePlaytest() {
         List<Booking> attended = sessionService.findAttendedBookings(playtest("Closed beta round 1").getId());
 
+        assertThat(sessionService.getAttendance(user("fiona.finance").getId(), playtest("Closed beta round 1").getId()))
+                .singleElement().satisfies(row -> assertThat(row.attended()).isEqualTo(1));
         assertThat(attended).extracting(b -> b.getTester().getUsername()).containsExactly("leo.tester");
         assertThat(bookingRepository.countBySessionPlaytestIdAndTesterIdAndStatus(
                 playtest("Closed beta round 1").getId(), user("leo.tester").getId(), BookingStatus.ATTENDED))

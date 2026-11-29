@@ -1,6 +1,7 @@
 package com.playtestmanager.service;
 
 import com.playtestmanager.TestData;
+import com.playtestmanager.dto.AttendanceResponse;
 import com.playtestmanager.dto.BookingResponse;
 import com.playtestmanager.dto.SessionRequest;
 import com.playtestmanager.dto.SessionResponse;
@@ -38,6 +39,8 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -377,5 +380,42 @@ class SessionServiceTest {
                 .thenReturn(List.of(attended));
 
         assertThat(sessionService.findAttendedBookings(30L)).containsExactly(attended);
+    }
+
+    // --- attendance summary ---
+
+    @Test
+    void getAttendance_countsAttendedAndMissedSessionsPerTester() {
+        // Arrange: tester 3 attended twice and missed once, tester 4 attended once
+        PlaytestSession earlier = TestData.session(44L, playtest, TestData.NOW.minusDays(1), 60, 3);
+        Booking a = bookingInStartedSession();
+        a.markAttended();
+        Booking b = TestData.booking(51L, earlier, tester);
+        b.markAttended();
+        Booking c = TestData.booking(52L, earlier, tester);
+        c.markNoShow();
+        Booking d = TestData.booking(53L, earlier, otherTester);
+        d.markAttended();
+        User finance = TestData.user(6L, Role.FINANCE);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(playtestService.requirePlaytest(30L)).thenReturn(playtest);
+        when(bookingRepository.findBySessionPlaytestIdAndStatusIn(eq(30L), anyCollection()))
+                .thenReturn(List.of(a, b, c, d));
+
+        // Act
+        List<AttendanceResponse> attendance = sessionService.getAttendance(6L, 30L);
+
+        // Assert
+        assertThat(attendance).containsExactly(
+                new AttendanceResponse(3L, "User 3", 2, 1),
+                new AttendanceResponse(4L, "User 4", 1, 0));
+    }
+
+    @Test
+    void getAttendance_rejectsTester() {
+        when(userService.requireUser(3L)).thenReturn(tester);
+        when(playtestService.requirePlaytest(30L)).thenReturn(playtest);
+
+        assertThrows(UnauthorizedActionException.class, () -> sessionService.getAttendance(3L, 30L));
     }
 }

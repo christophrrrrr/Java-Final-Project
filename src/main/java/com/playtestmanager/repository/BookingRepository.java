@@ -4,6 +4,7 @@ import com.playtestmanager.model.Booking;
 import com.playtestmanager.model.BookingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
@@ -23,6 +24,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
      * {@code findBySessionPlaytestIdAndStatus(playtestId, BookingStatus.ATTENDED)} lists who actually played.
      */
     List<Booking> findBySessionPlaytestIdAndStatus(Long playtestId, BookingStatus status);
+
+    /** Bookings of a playtest with any of the given statuses, e.g. ATTENDED and NO_SHOW for the attendance list. */
+    List<Booking> findBySessionPlaytestIdAndStatusIn(Long playtestId, Collection<BookingStatus> statuses);
 
     /** How many sessions of a playtest one tester attended, e.g. for a flat reward per attended session. */
     long countBySessionPlaytestIdAndTesterIdAndStatus(Long playtestId, Long testerId, BookingStatus status);

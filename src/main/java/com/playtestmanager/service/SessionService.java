@@ -1,5 +1,6 @@
 package com.playtestmanager.service;
 
+import com.playtestmanager.dto.AttendanceResponse;
 import com.playtestmanager.dto.BookingResponse;
 import com.playtestmanager.dto.SessionRequest;
 import com.playtestmanager.dto.SessionResponse;
@@ -26,7 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Playtest sessions and bookings.
@@ -41,6 +45,7 @@ import java.util.List;
  *   <li>the tester's platform must match the session's ({@link PlatformMismatchException})</li>
  *   <li>a tester cancels only their own booking, and only before the session starts</li>
  *   <li>the game's developer marks a booking ATTENDED or NO_SHOW, once the session has started</li>
+ *   <li>attendance per tester is visible to the game's developer and to finance</li>
  * </ul>
  * Every new booking sends a (mock) reminder through {@link NotificationService}.
  */
@@ -181,6 +186,31 @@ public class SessionService {
         return bookingRepository.findBySessionIdOrderByBookedAt(sessionId).stream()
                 .map(BookingResponse::from)
                 .toList();
+    }
+
+    /**
+     * Per tester: how many sessions of the playtest they attended and missed, in order of first booking.
+     * Visible to the developer who owns the game and to finance (who pays the rewards).
+     */
+    @Transactional(readOnly = true)
+    public List<AttendanceResponse> getAttendance(Long userId, Long playtestId) {
+        User user = userService.requireUser(userId);
+        Playtest playtest = playtestService.requirePlaytest(playtestId);
+        if (!user.hasRole(Role.FINANCE)) {
+            requireOwner(user, playtest, "Only the game's developer or finance can see attendance");
+        }
+        Map<Long, AttendanceResponse> perTester = new LinkedHashMap<>();
+        List<Booking> recorded = bookingRepository.findBySessionPlaytestIdAndStatusIn(playtestId,
+                EnumSet.of(BookingStatus.ATTENDED, BookingStatus.NO_SHOW));
+        for (Booking booking : recorded) {
+            User tester = booking.getTester();
+            AttendanceResponse old = perTester.getOrDefault(tester.getId(),
+                    new AttendanceResponse(tester.getId(), tester.getDisplayName(), 0, 0));
+            boolean attended = booking.getStatus() == BookingStatus.ATTENDED;
+            perTester.put(tester.getId(), new AttendanceResponse(old.testerId(), old.testerName(),
+                    old.attended() + (attended ? 1 : 0), old.noShows() + (attended ? 0 : 1)));
+        }
+        return List.copyOf(perTester.values());
     }
 
     /**
