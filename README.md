@@ -51,8 +51,9 @@ Once it's running:
 
 ## Trying the API
 
-There's no login yet (area E), so every request that changes something says who is calling with an
-`X-User-Id` header. The sample data loaded at startup has these users (all invented):
+There's no password login: every request that changes something says who is calling with an `X-User-Id`
+header, and the services check what that user's role allows (403 otherwise). See the area E notes for why. The
+sample data loaded at startup has these users (all invented, emails are `<username>@example.com`):
 
 | Id | User | Role |
 | --- | --- | --- |
@@ -64,6 +65,7 @@ There's no login yet (area E), so every request that changes something says who 
 | 6 | Fiona Hale | Finance |
 | 7 | Adam Brooks | Admin |
 | 8 | Mia Chen | Tester on Windows |
+| 9 | Nadia Sorensen | Second QA lead (to show the record lock) |
 
 ```bash
 curl localhost:8080/api/games
@@ -179,6 +181,34 @@ curl localhost:8080/api/bookings -H "X-User-Id: 3"                      # Tina's
 curl localhost:8080/api/playtests/3/attendance -H "X-User-Id: 6"        # finance: Leo attended 1 session
 ```
 
+### Record lock and audit log
+
+A QA lead who triages a report holds a **record lock** on it for 15 minutes after their last triage action. Any
+triage step (status, duplicate, severity) takes or renews the lock. While Quinn holds it, Nadia's changes are
+refused with 409; everyone can still read the report. A final status (DUPLICATE, REJECTED, CLOSED) drops the lock.
+
+The **audit log** keeps who changed what, when, and old -> new, for: report status and severity, playtest budget
+(adding a feature) and reward rule, and payout approval and payment. QA leads, finance and admins can read it.
+
+| What | Endpoint |
+| --- | --- |
+| Lock a report (QA lead) | `POST /api/reports/{id}/lock` |
+| Release it (holder or admin) | `DELETE /api/reports/{id}/lock` |
+| Is it locked, by whom, until when | `GET /api/reports/{id}/lock` |
+| History of one record | `GET /api/audit-log?recordType=REPORT&recordId=5` (`REPORT`, `PLAYTEST`, `PAYOUT`) |
+| The 100 latest changes | `GET /api/audit-log` |
+| Your own account / all accounts (admin) | `GET /api/users/me`, `GET /api/users` |
+
+```bash
+curl -X POST localhost:8080/api/reports/5/status -H "X-User-Id: 5" -H "Content-Type: application/json" \
+     -d '{"status":"IN_TRIAGE"}'                                         # Quinn starts triage, takes the lock
+curl -X PUT localhost:8080/api/bug-reports/5/severity -H "X-User-Id: 9" -H "Content-Type: application/json" \
+     -d '{"severity":"MAJOR"}'                                           # 409: being triaged by Quinn Larsen
+curl localhost:8080/api/reports/5/lock
+curl -X DELETE localhost:8080/api/reports/5/lock -H "X-User-Id: 5"      # Quinn is done, Nadia can go ahead
+curl "localhost:8080/api/audit-log?recordType=REPORT&recordId=5" -H "X-User-Id: 6"
+```
+
 All endpoints are listed in Swagger UI.
 
 ## Project structure
@@ -191,7 +221,7 @@ src/main/java/com/playtestmanager/
   model/        entities and enums (money = BigDecimal, statuses = enums)
   dto/          request/response objects, validated with @Valid
   exception/    PlaytestException + subclasses, GlobalExceptionHandler
-  config/       sample data loader, later security
+  config/       sample data loader, clock
 ```
 
 The classes in `model/` are empty stubs that name the parts of the system. Each owner fills in the
@@ -222,3 +252,4 @@ fields, the JPA mapping and the relationships for their part.
 | Token flow: `Wallet`, `TokenTransaction`, `TestFeature`, `FeatureType`, `TokenLedgerService`, `TokenController`, playtest DRAFT/OPEN/CLOSED | Claude | Token transactions and different costs per tested feature, as the professor asked | | `TokenLedgerServiceTest` (17), `PlaytestServiceTest` (19), `TokenModelTest`, `TokenFlowIntegrationTest` checks that all balances match the transactions; every endpoint tried with curl |
 | Formal proposal (`docs/Proposal.pdf`), updated M1 diagrams | Claude | Proposal following the six points in the guide, token flow added to the design | | Checked against the guide and the code |
 | Area B: `PlaytestSession`, `Booking`, `SessionService`, `SessionController`, `NotificationService`, tester platform on `User` | Claude | Sessions and bookings with the overlap, capacity and platform rules from issue #2, attendance for the reward rules, attendance list per tester | | `SessionServiceTest` (28), `PlaytestSessionTest` (8), `SessionBookingIntegrationTest` (2) against H2 with the sample data. Broke the overlap rule on purpose (touching counted as overlap): 2 tests failed |
+| Area E: `RecordLock`, `AuditEntry`, `RecordLockService`, `AuditService`, `UserService`/`UserController`, `AuditController`, email on `User`, lock and audit hooks in `ReportService`, `PlaytestService` and `PayoutService` | Claude | The record lock and audit log from issue #5, hooked into the triage, budget, reward rule and payout methods, plus user accounts. Built by Claude for Will on Elshan's area | | `RecordLockServiceTest` (13), `AuditServiceTest` (5), `UserServiceTest` (4), `RecordLockTest` (4), 13 new tests in the Report (9), Payout (3) and Playtest (1) service tests, `RecordLockIntegrationTest` (4) and `RecordLockConcurrencyTest` (two QA leads lock at the same moment, one wins). Broke the expiry rule on purpose (a lock is never active): 8 tests failed. Every endpoint tried with curl |
