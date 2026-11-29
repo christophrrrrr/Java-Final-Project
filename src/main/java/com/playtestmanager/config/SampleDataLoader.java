@@ -3,18 +3,25 @@ package com.playtestmanager.config;
 import com.playtestmanager.dto.FeatureRequest;
 import com.playtestmanager.dto.FeatureResponse;
 import com.playtestmanager.dto.PlaytestRequest;
-import com.playtestmanager.dto.RewardRequest;
+import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
 import com.playtestmanager.model.Game;
 import com.playtestmanager.model.Platform;
+import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
+import com.playtestmanager.model.Severity;
+import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
+import com.playtestmanager.repository.BugReportRepository;
 import com.playtestmanager.repository.BuildRepository;
 import com.playtestmanager.repository.GameRepository;
+import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
+import com.playtestmanager.repository.TestFeatureRepository;
 import com.playtestmanager.repository.TokenTransactionRepository;
 import com.playtestmanager.repository.UserRepository;
+import com.playtestmanager.service.PayoutService;
 import com.playtestmanager.service.PlaytestService;
 import com.playtestmanager.service.TokenLedgerService;
 import org.slf4j.Logger;
@@ -47,12 +54,18 @@ public class SampleDataLoader implements CommandLineRunner {
     private final TokenTransactionRepository transactionRepository;
     private final PlaytestService playtestService;
     private final TokenLedgerService tokenLedgerService;
+    private final TestFeatureRepository featureRepository;
+    private final BugReportRepository bugReportRepository;
+    private final PayoutRepository payoutRepository;
+    private final PayoutService payoutService;
     private final Clock clock;
 
     public SampleDataLoader(UserRepository userRepository, GameRepository gameRepository,
                             BuildRepository buildRepository, PlaytestRepository playtestRepository,
                             TokenTransactionRepository transactionRepository, PlaytestService playtestService,
-                            TokenLedgerService tokenLedgerService, Clock clock) {
+                            TokenLedgerService tokenLedgerService, TestFeatureRepository featureRepository,
+                            BugReportRepository bugReportRepository, PayoutRepository payoutRepository,
+                            PayoutService payoutService, Clock clock) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.buildRepository = buildRepository;
@@ -60,6 +73,10 @@ public class SampleDataLoader implements CommandLineRunner {
         this.transactionRepository = transactionRepository;
         this.playtestService = playtestService;
         this.tokenLedgerService = tokenLedgerService;
+        this.featureRepository = featureRepository;
+        this.bugReportRepository = bugReportRepository;
+        this.payoutRepository = payoutRepository;
+        this.payoutService = payoutService;
         this.clock = clock;
     }
 
@@ -121,14 +138,40 @@ public class SampleDataLoader implements CommandLineRunner {
                 new FeatureRequest("Frame rate on older phones", FeatureType.PERFORMANCE));
         playtestService.openPlaytest(sam.getId(), beta);
 
-        // Finance pays two rewards: Tina 200 for a crash, Leo 80 for a performance bug
-        tokenLedgerService.payReward(fiona.getId(), races.id(), new RewardRequest(tina.getId(), 200L,
-                "Crash when two players cross the finish line at the same time"));
-        tokenLedgerService.payReward(fiona.getId(), frameRate.id(), new RewardRequest(leo.getId(), 80L,
-                "Frame rate drops to 15 fps on the ice planet"));
+        // Bug reports (area C will add the real triage). The beta uses the standard bounties: 200 / 80 / 20.
+        TestFeature racesFeature = featureRepository.findById(races.id()).orElseThrow();
+        TestFeature frameRateFeature = featureRepository.findById(frameRate.id()).orElseThrow();
+        BugReport crash = bug(racesFeature, tina, "Crash when two players cross the finish line at the same time",
+                Severity.CRITICAL, ReportStatus.VERIFIED, now);
+        BugReport slowIce = bug(frameRateFeature, leo, "Frame rate drops to 15 fps on the ice planet",
+                Severity.MAJOR, ReportStatus.VERIFIED, now);
+        bug(frameRateFeature, tina, "Ice planet is slow", Severity.MAJOR, ReportStatus.DUPLICATE, now);
+        BugReport typo = bug(racesFeature, leo, "Typo in the lobby: 'Wating for players'",
+                Severity.MINOR, ReportStatus.VERIFIED, now);
+        bug(racesFeature, tina, "Car colours are too similar", Severity.MINOR, ReportStatus.NEW, now);
 
-        log.info("Sample data loaded: {} users, {} games, {} builds, {} playtests, {} token transactions",
-                userRepository.count(), gameRepository.count(), buildRepository.count(),
-                playtestRepository.count(), transactionRepository.count());
+        // Finance pays Tina 200 for the crash and Leo 80 for the slow ice planet; the typo payout (20) waits
+        payInFull(fiona, crash);
+        payInFull(fiona, slowIce);
+        payoutService.createPayout(fiona.getId(), typo.getId());
+
+        log.info("Sample data loaded: {} users, {} games, {} builds, {} playtests, {} bug reports, {} payouts, "
+                        + "{} token transactions", userRepository.count(), gameRepository.count(),
+                buildRepository.count(), playtestRepository.count(), bugReportRepository.count(),
+                payoutRepository.count(), transactionRepository.count());
+    }
+
+    /** Runs a payout through the whole workflow: create, approve, pay. */
+    private void payInFull(User finance, BugReport bug) {
+        Long payoutId = payoutService.createPayout(finance.getId(), bug.getId()).id();
+        payoutService.approvePayout(finance.getId(), payoutId);
+        payoutService.payPayout(finance.getId(), payoutId);
+    }
+
+    private BugReport bug(TestFeature feature, User author, String title, Severity severity, ReportStatus status,
+                          LocalDateTime now) {
+        BugReport bug = new BugReport(feature, author, title, severity, now);
+        bug.changeStatus(status);
+        return bugReportRepository.save(bug);
     }
 }

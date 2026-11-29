@@ -80,8 +80,7 @@ curl -X POST localhost:8080/api/games -H "X-User-Id: 3" -H "Content-Type: applic
 2. They create a playtest (it starts as a DRAFT) and add the features to test:
    `POST /api/playtests/{id}/features`. Each feature type has its own price, see `GET /api/feature-types`.
 3. Opening the playtest takes the total from their wallet: `POST /api/playtests/{id}/open`.
-4. Finance pays a tester for a confirmed bug out of that feature's pot: `POST /api/features/{id}/rewards`.
-   Later area D puts payout approval in front of this.
+4. Finance pays a tester for a confirmed bug out of that feature's pot, through a payout (see below).
 5. Closing the playtest gives the tokens that were not paid out back: `POST /api/playtests/{id}/close`.
 6. Testers swap tokens for euros: `POST /api/wallet/cash-outs`.
 
@@ -90,7 +89,39 @@ Every step is saved as a transaction: `GET /api/wallet` and `GET /api/wallet/tra
 ```bash
 curl localhost:8080/api/wallet -H "X-User-Id: 1"
 curl -X POST localhost:8080/api/playtests/2/open -H "X-User-Id: 1"          # Alex pays 800 for the boss fight draft
-curl -X POST localhost:8080/api/features/4/rewards -H "X-User-Id: 6" -H "Content-Type: application/json"      -d '{"testerId":3,"tokens":200,"note":"Boss stuck in wall"}'
+```
+
+### Rewards and payouts
+
+Each playtest has a reward rule that decides what a confirmed bug earns (Strategy pattern):
+
+- `SEVERITY_BOUNTY` (the default): 200 tokens for a critical bug, 80 for a major one, 20 for a minor one
+  (20 / 8 / 2 euros). The developer can change the amounts.
+- `FLAT`: the same amount for every bug.
+
+The developer who owns the game can change the rule while the playtest is still a draft:
+`PUT /api/playtests/{id}/reward-rule`. Amounts must be greater than 0.
+
+Only VERIFIED or CLOSED bug reports are paid. Duplicates and rejected reports get nothing, and every bug is paid
+at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Paying takes the tokens out of the pot
+of the feature the bug was found in, and never more than that pot has left.
+
+| What | Endpoint |
+| --- | --- |
+| Create a payout for a bug (finance) | `POST /api/bug-reports/{id}/payout` |
+| Approve it (finance) | `POST /api/payouts/{id}/approve` |
+| Pay it (finance) | `POST /api/payouts/{id}/pay` |
+| A playtest's payouts | `GET /api/playtests/{id}/payouts` |
+| Funded, paid, pending and left, per feature | `GET /api/playtests/{id}/token-overview` |
+
+The sample data has five bug reports on the Orbit Rush beta (playtest 3). Two are already paid (Tina 200, Leo 80),
+one has a payout of 20 waiting (payout 3), one is a duplicate and one is still NEW.
+
+```bash
+curl localhost:8080/api/playtests/3/token-overview
+curl -X POST localhost:8080/api/payouts/3/approve -H "X-User-Id: 6"
+curl -X POST localhost:8080/api/payouts/3/pay -H "X-User-Id: 6"
+curl -X POST localhost:8080/api/bug-reports/3/payout -H "X-User-Id: 6"   # 409: bug 3 is a duplicate
 ```
 
 All endpoints are listed in Swagger UI.
