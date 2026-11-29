@@ -1,5 +1,8 @@
 package com.playtestmanager.service;
 
+import static org.mockito.Mockito.verifyNoInteractions;
+import com.playtestmanager.model.AuditRecordType;
+import com.playtestmanager.exception.RecordLockedException;
 import com.playtestmanager.TestData;
 import com.playtestmanager.dto.BugReportRequest;
 import com.playtestmanager.dto.FeedbackReportRequest;
@@ -60,6 +63,10 @@ class ReportServiceTest {
     PlaytestService playtestService;
     @Mock
     UserService userService;
+    @Mock
+    RecordLockService lockService;
+    @Mock
+    AuditService auditService;
 
     ReportService service;
 
@@ -77,7 +84,7 @@ class ReportServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(TestData.NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
         service = new ReportService(reportRepository, bugReportRepository, featureRepository, buildRepository,
-                playtestService, userService, fixedClock);
+                playtestService, userService, lockService, auditService, fixedClock);
     }
 
     private BugReport bug(Long id, User author, ReportStatus status) {
@@ -424,5 +431,117 @@ class ReportServiceTest {
         when(buildRepository.existsById(99L)).thenReturn(false);
 
         assertThrows(ResourceNotFoundException.class, () -> service.listKnownIssues(99L));
+    }
+
+    // --- area E: record lock and audit log ---
+
+    @Test
+    void changeStatus_qaLeadTakesTheLockAndTheChangeIsAudited() {
+        BugReport bug = bug(50L, tester, ReportStatus.NEW);
+        callerIs(qaLead);
+        reportExists(bug);
+
+        service.changeStatus(5L, 50L, ReportStatus.IN_TRIAGE);
+
+        verify(lockService).claim(qaLead, bug);
+        verify(auditService).record(qaLead, AuditRecordType.REPORT, 50L, "status", ReportStatus.NEW,
+                ReportStatus.IN_TRIAGE);
+    }
+
+    @Test
+    void changeStatus_refusedWhileAnotherQaLeadHoldsTheLock() {
+        BugReport bug = bug(50L, tester, ReportStatus.NEW);
+        callerIs(qaLead);
+        reportExists(bug);
+        when(lockService.claim(qaLead, bug)).thenThrow(new RecordLockedException("Report 50 is being triaged"));
+
+        assertThrows(RecordLockedException.class, () -> service.changeStatus(5L, 50L, ReportStatus.IN_TRIAGE));
+        assertThat(bug.getStatus()).isEqualTo(ReportStatus.NEW);
+        verifyNoInteractions(auditService);
+    }
+
+    @Test
+    void changeStatus_testerIsRefusedBeforeTheLockIsTouched() {
+        BugReport bug = bug(50L, tester, ReportStatus.NEW);
+        callerIs(tester);
+        reportExists(bug);
+
+        assertThrows(UnauthorizedActionException.class, () -> service.changeStatus(3L, 50L, ReportStatus.IN_TRIAGE));
+        verifyNoInteractions(lockService, auditService);
+    }
+
+    @Test
+    void changeStatus_developerMarkingFixedChecksTheLockWithoutTakingIt() {
+        BugReport bug = bug(50L, tester, ReportStatus.VERIFIED);
+        callerIs(developer);
+        reportExists(bug);
+
+        service.changeStatus(1L, 50L, ReportStatus.FIXED);
+
+        verify(lockService).requireNotLockedByOther(developer, bug);
+        verify(lockService, never()).claim(any(), any());
+    }
+
+    @Test
+    void changeStatus_finalStatusReleasesTheLock() {
+        BugReport bug = bug(50L, tester, ReportStatus.IN_TRIAGE);
+        callerIs(qaLead);
+        reportExists(bug);
+
+        service.changeStatus(5L, 50L, ReportStatus.REJECTED);
+
+        verify(lockService).release(bug);
+    }
+
+    @Test
+    void changeStatus_nonFinalStatusKeepsTheLock() {
+        BugReport bug = bug(50L, tester, ReportStatus.NEW);
+        callerIs(qaLead);
+        reportExists(bug);
+
+        service.changeStatus(5L, 50L, ReportStatus.IN_TRIAGE);
+
+        verify(lockService, never()).release(any());
+    }
+
+    @Test
+    void changeSeverity_takesTheLockAndAuditsOldToNew() {
+        BugReport bug = bug(50L, tester, ReportStatus.IN_TRIAGE);
+        callerIs(qaLead);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+
+        service.changeSeverity(5L, 50L, Severity.CRITICAL);
+
+        verify(lockService).claim(qaLead, bug);
+        verify(auditService).record(qaLead, AuditRecordType.REPORT, 50L, "severity", Severity.MAJOR,
+                Severity.CRITICAL);
+    }
+
+    @Test
+    void markDuplicate_auditsTheOriginalAndReleasesTheLock() {
+        BugReport original = bug(50L, tester, ReportStatus.VERIFIED);
+        BugReport copy = bug(51L, otherTester, ReportStatus.IN_TRIAGE);
+        ReflectionTestUtils.setField(copy, "submittedAt", TestData.NOW.plusMinutes(5));
+        callerIs(qaLead);
+        when(bugReportRepository.findById(51L)).thenReturn(Optional.of(copy));
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(original));
+
+        service.markDuplicate(5L, 51L, 50L);
+
+        verify(lockService).claim(qaLead, copy);
+        verify(auditService).record(qaLead, AuditRecordType.REPORT, 51L, "status", ReportStatus.IN_TRIAGE,
+                "DUPLICATE of report 50");
+        verify(lockService).release(copy);
+    }
+
+    @Test
+    void getReport_readingNeverTouchesTheLock() {
+        BugReport bug = bug(50L, tester, ReportStatus.NEW);
+        callerIs(finance);
+        reportExists(bug);
+
+        service.getReport(6L, 50L);
+
+        verifyNoInteractions(lockService);
     }
 }

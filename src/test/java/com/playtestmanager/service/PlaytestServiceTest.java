@@ -1,5 +1,6 @@
 package com.playtestmanager.service;
 
+import com.playtestmanager.model.AuditRecordType;
 import com.playtestmanager.TestData;
 import com.playtestmanager.dto.FeatureRequest;
 import com.playtestmanager.dto.FeatureResponse;
@@ -51,6 +52,8 @@ class PlaytestServiceTest {
     UserService userService;
     @Mock
     TokenLedgerService tokenLedgerService;
+    @Mock
+    AuditService auditService;
 
     @InjectMocks
     PlaytestService playtestService;
@@ -281,5 +284,19 @@ class PlaytestServiceTest {
         when(buildRepository.existsById(99L)).thenReturn(false);
 
         assertThrows(ResourceNotFoundException.class, () -> playtestService.listPlaytests(99L));
+    }
+
+    // --- area E: audit log ---
+
+    @Test
+    void addFeature_budgetChangeIsWrittenToTheAuditLog() {
+        Playtest draft = TestData.draftPlaytest(30L, build);
+        when(userService.requireUser(1L)).thenReturn(developer);
+        when(playtestRepository.findById(30L)).thenReturn(Optional.of(draft));
+        when(featureRepository.save(any(TestFeature.class))).thenAnswer(call -> call.getArgument(0));
+
+        playtestService.addFeature(1L, 30L, new FeatureRequest("The Drowned Warden", FeatureType.BOSS_FIGHT));
+
+        verify(auditService).record(developer, AuditRecordType.PLAYTEST, 30L, "budget", 0L, 800L);
     }
 }

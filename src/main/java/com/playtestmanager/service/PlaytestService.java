@@ -9,6 +9,7 @@ import com.playtestmanager.exception.InvalidPlaytestStateException;
 import com.playtestmanager.exception.PlaytestClosedException;
 import com.playtestmanager.exception.ResourceNotFoundException;
 import com.playtestmanager.exception.UnauthorizedActionException;
+import com.playtestmanager.model.AuditRecordType;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.Playtest;
 import com.playtestmanager.model.TestFeature;
@@ -43,15 +44,17 @@ public class PlaytestService {
     private final TestFeatureRepository featureRepository;
     private final UserService userService;
     private final TokenLedgerService tokenLedgerService;
+    private final AuditService auditService;
 
     public PlaytestService(PlaytestRepository playtestRepository, BuildRepository buildRepository,
                            TestFeatureRepository featureRepository, UserService userService,
-                           TokenLedgerService tokenLedgerService) {
+                           TokenLedgerService tokenLedgerService, AuditService auditService) {
         this.playtestRepository = playtestRepository;
         this.buildRepository = buildRepository;
         this.featureRepository = featureRepository;
         this.userService = userService;
         this.tokenLedgerService = tokenLedgerService;
+        this.auditService = auditService;
     }
 
     public PlaytestResponse createPlaytest(Long userId, Long buildId, PlaytestRequest request) {
@@ -91,7 +94,10 @@ public class PlaytestService {
             throw new InvalidPlaytestStateException("Features can only be added while the playtest is a draft");
         }
         TestFeature feature = new TestFeature(playtest, request.name(), request.type());
+        long budgetBefore = playtest.getTokenCost();
         playtest.addFeatureCost(feature.getTokenCost());
+        auditService.record(user, AuditRecordType.PLAYTEST, playtestId, "budget", budgetBefore,
+                playtest.getTokenCost());
         return FeatureResponse.from(featureRepository.save(feature));
     }
 

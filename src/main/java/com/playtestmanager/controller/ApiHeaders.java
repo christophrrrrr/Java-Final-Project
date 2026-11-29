@@ -1,8 +1,8 @@
 package com.playtestmanager.controller;
 
 /**
- * Until we have a login (area E), the caller says who they are with this header,
- * e.g. {@code X-User-Id: 1}. The services check what that user is allowed to do.
+ * The caller says who they are with this header, e.g. {@code X-User-Id: 1}. The services check what that user's
+ * role allows. There is no password login on purpose, see docs/report/area-e-users-lock-audit.md.
  */
 public final class ApiHeaders {
 
