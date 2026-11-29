@@ -14,12 +14,14 @@ import com.playtestmanager.exception.ResourceNotFoundException;
 import com.playtestmanager.exception.UnauthorizedActionException;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
+import com.playtestmanager.model.PayoutStatus;
 import com.playtestmanager.model.Playtest;
 import com.playtestmanager.model.PlaytestStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
 import com.playtestmanager.repository.BuildRepository;
+import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
 import com.playtestmanager.repository.TestFeatureRepository;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,8 @@ class PlaytestServiceTest {
     BuildRepository buildRepository;
     @Mock
     TestFeatureRepository featureRepository;
+    @Mock
+    PayoutRepository payoutRepository;
     @Mock
     UserService userService;
     @Mock
@@ -229,6 +233,22 @@ class PlaytestServiceTest {
 
         assertThat(response.status()).isEqualTo(PlaytestStatus.CLOSED);
         verify(tokenLedgerService).refundPlaytest(playtest);
+    }
+
+    @Test
+    void closePlaytest_rejectsWhilePayoutsAreWaiting() {
+        // Arrange: one payout is still PENDING or APPROVED
+        Playtest playtest = TestData.openPlaytest(30L, build);
+        when(userService.requireUser(1L)).thenReturn(developer);
+        when(playtestRepository.findById(30L)).thenReturn(Optional.of(playtest));
+        when(payoutRepository.countByFeaturePlaytestIdAndStatusNot(30L, PayoutStatus.PAID)).thenReturn(1L);
+
+        // Act + Assert
+        InvalidPlaytestStateException ex = assertThrows(InvalidPlaytestStateException.class,
+                () -> playtestService.closePlaytest(1L, 30L));
+        assertThat(ex.getMessage()).contains("1 payout(s) waiting");
+        assertThat(playtest.isOpen()).isTrue();
+        verify(tokenLedgerService, never()).refundPlaytest(any());
     }
 
     @Test
