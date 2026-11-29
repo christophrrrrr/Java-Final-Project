@@ -10,10 +10,12 @@ import com.playtestmanager.exception.PlaytestClosedException;
 import com.playtestmanager.exception.ResourceNotFoundException;
 import com.playtestmanager.exception.UnauthorizedActionException;
 import com.playtestmanager.model.Build;
+import com.playtestmanager.model.PayoutStatus;
 import com.playtestmanager.model.Playtest;
 import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
 import com.playtestmanager.repository.BuildRepository;
+import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
 import com.playtestmanager.repository.TestFeatureRepository;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,8 @@ import java.util.List;
  *   <li>features can only be added while the playtest is a draft; each costs what its type costs</li>
  *   <li>opening needs at least one feature and takes the total cost from the developer's wallet</li>
  *   <li>closing an open playtest gives the tokens that were not paid out back to the developer</li>
+ *   <li>an open playtest cannot be closed while payouts are still waiting for finance, because after the refund
+ *       there would be nothing left to pay them from</li>
  *   <li>a closed playtest cannot be closed again or used by other areas</li>
  * </ul>
  */
@@ -42,14 +46,16 @@ public class PlaytestService {
     private final BuildRepository buildRepository;
     private final TestFeatureRepository featureRepository;
     private final UserService userService;
+    private final PayoutRepository payoutRepository;
     private final TokenLedgerService tokenLedgerService;
 
     public PlaytestService(PlaytestRepository playtestRepository, BuildRepository buildRepository,
-                           TestFeatureRepository featureRepository, UserService userService,
-                           TokenLedgerService tokenLedgerService) {
+                           TestFeatureRepository featureRepository, PayoutRepository payoutRepository,
+                           UserService userService, TokenLedgerService tokenLedgerService) {
         this.playtestRepository = playtestRepository;
         this.buildRepository = buildRepository;
         this.featureRepository = featureRepository;
+        this.payoutRepository = payoutRepository;
         this.userService = userService;
         this.tokenLedgerService = tokenLedgerService;
     }
@@ -128,6 +134,11 @@ public class PlaytestService {
         }
         requireOwner(playtest, user, "close");
         if (playtest.isOpen()) {
+            long waiting = payoutRepository.countByFeaturePlaytestIdAndStatusNot(playtestId, PayoutStatus.PAID);
+            if (waiting > 0) {
+                throw new InvalidPlaytestStateException("Playtest " + playtestId + " still has " + waiting
+                        + " payout(s) waiting for finance. They must be paid before the playtest can be closed");
+            }
             tokenLedgerService.refundPlaytest(playtest);
         }
         playtest.close();

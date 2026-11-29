@@ -83,6 +83,7 @@ curl -X POST localhost:8080/api/games -H "X-User-Id: 3" -H "Content-Type: applic
 3. Opening the playtest takes the total from their wallet: `POST /api/playtests/{id}/open`.
 4. Finance pays a tester for a confirmed bug out of that feature's pot, through a payout (see below).
 5. Closing the playtest gives the tokens that were not paid out back: `POST /api/playtests/{id}/close`.
+   This is refused while payouts are still waiting for finance, because there would be nothing left to pay them from.
 6. Testers swap tokens for euros: `POST /api/wallet/cash-outs`.
 
 Every step is saved as a transaction: `GET /api/wallet` and `GET /api/wallet/transactions` show your own.
@@ -191,3 +192,4 @@ fields, the JPA mapping and the relationships for their part.
 | Token flow: `Wallet`, `TokenTransaction`, `TestFeature`, `FeatureType`, `TokenLedgerService`, `TokenController`, playtest DRAFT/OPEN/CLOSED | Claude | Token transactions and different costs per tested feature, as the professor asked | | `TokenLedgerServiceTest` (17), `PlaytestServiceTest` (19), `TokenModelTest`, `TokenFlowIntegrationTest` checks that all balances match the transactions; every endpoint tried with curl |
 | Formal proposal (`docs/Proposal.pdf`), updated M1 diagrams | Claude | Proposal following the six points in the guide, token flow added to the design | | Checked against the guide and the code |
 | Area B: `PlaytestSession`, `Booking`, `SessionService`, `SessionController`, `NotificationService`, tester platform on `User` | Claude | Sessions and bookings with the overlap, capacity and platform rules from issue #2, attendance for the reward rules, attendance list per tester | | `SessionServiceTest` (28), `PlaytestSessionTest` (8), `SessionBookingIntegrationTest` (2) against H2 with the sample data. Broke the overlap rule on purpose (touching counted as overlap): 2 tests failed |
+| `PlaytestService.closePlaytest`: no closing while payouts wait | Claude | Follow-up from the review of #9 | | `closePlaytest_rejectsWhilePayoutsAreWaiting`, `TokenFlowIntegrationTest` (sample beta with a pending payout) |
