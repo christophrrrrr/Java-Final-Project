@@ -14,8 +14,8 @@ import java.util.Objects;
 /**
  * A login account. Every user has one {@link Role}.
  *
- * <p>Minimal version so area A can link games to their owner. Area E extends it
- * (email, platform, login).
+ * <p>Minimal version so area A can link games to their owner. Area E extends it (email, login).
+ * Area B added the {@link Platform} a tester plays on, so bookings can check it against the session.
  */
 @Entity
 @Table(name = "app_user") // "user" is a reserved word in H2
@@ -35,6 +35,11 @@ public class User {
     @Column(nullable = false, length = 20)
     private Role role;
 
+    /** The platform a tester plays on. Empty for users who don't test. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Platform platform;
+
     /** For JPA only. */
     protected User() {
     }
@@ -43,6 +48,12 @@ public class User {
         this.username = Objects.requireNonNull(username, "username");
         this.displayName = Objects.requireNonNull(displayName, "displayName");
         this.role = Objects.requireNonNull(role, "role");
+    }
+
+    /** A user with the platform they play on, e.g. a tester. */
+    public User(String username, String displayName, Role role, Platform platform) {
+        this(username, displayName, role);
+        this.platform = platform;
     }
 
     public boolean hasRole(Role expected) {
@@ -63,5 +74,9 @@ public class User {
 
     public Role getRole() {
         return role;
+    }
+
+    public Platform getPlatform() {
+        return platform;
     }
 }
