@@ -3,6 +3,7 @@ package com.playtestmanager;
 import com.playtestmanager.dto.FeatureResponse;
 import com.playtestmanager.dto.RewardRequest;
 import com.playtestmanager.exception.FeatureBudgetExceededException;
+import com.playtestmanager.exception.InvalidPlaytestStateException;
 import com.playtestmanager.model.Playtest;
 import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.TransactionType;
@@ -113,6 +114,21 @@ class TokenFlowIntegrationTest {
         FeatureResponse feature = playtestService.listFeatures(bossDraft.getId()).get(0);
         assertThat(feature.tokensPaid() + feature.tokensRefunded()).isEqualTo(feature.tokenCost());
 
+        assertMoneyAddsUp();
+    }
+
+    @Test
+    void closePlaytest_withPendingPayout_isRefusedAndNothingMoves() {
+        // The sample beta has a pending payout for the typo bug
+        User sam = user("sam.dev");
+        Playtest beta = playtest("Closed beta round 1");
+        long before = balance("sam.dev");
+
+        assertThrows(InvalidPlaytestStateException.class,
+                () -> playtestService.closePlaytest(sam.getId(), beta.getId()));
+
+        assertThat(beta.isOpen()).isTrue();
+        assertThat(balance("sam.dev")).isEqualTo(before);
         assertMoneyAddsUp();
     }
 }
