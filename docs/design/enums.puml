@@ -1,0 +1,61 @@
+@startuml enums
+!pragma layout smetana
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6FA5
+  HeaderBackgroundColor #EEF4FB
+}
+hide empty methods
+
+enum Role {
+  DEVELOPER
+  TESTER
+  QA_LEAD
+  FINANCE
+  ADMIN
+}
+enum Platform {
+  WINDOWS
+  MAC
+  LINUX
+  ANDROID
+  WEB
+}
+enum PlaytestStatus {
+  OPEN
+  CLOSED
+}
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+enum BookingStatus {
+  BOOKED
+  CANCELLED
+  ATTENDED
+  NO_SHOW
+}
+enum ReportStatus {
+  NEW
+  IN_TRIAGE
+  VERIFIED
+  DUPLICATE
+  REJECTED
+  NEEDS_INFO
+  FIXED
+  CLOSED
+}
+enum Severity {
+  CRITICAL
+  MAJOR
+  MINOR
+}
+enum PayoutStatus {
+  PENDING
+  APPROVED
+  PAID
+}
+@enduml

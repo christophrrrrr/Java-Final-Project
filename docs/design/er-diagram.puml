@@ -1,0 +1,146 @@
+@startuml er-diagram
+!pragma layout smetana
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam linetype ortho
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #4A6FA5
+  HeaderBackgroundColor #EEF4FB
+}
+hide circle
+hide empty methods
+
+entity app_user {
+  * id : BIGINT <<PK>>
+  --
+  * username : VARCHAR <<unique>>
+  * display_name : VARCHAR
+  email : VARCHAR
+  * role : VARCHAR
+  platform : VARCHAR
+}
+
+entity game {
+  * id : BIGINT <<PK>>
+  --
+  * owner_id : BIGINT <<FK>>
+  * title : VARCHAR
+  description : VARCHAR
+  genre : VARCHAR
+  * created_at : TIMESTAMP
+}
+
+entity build {
+  * id : BIGINT <<PK>>
+  --
+  * game_id : BIGINT <<FK>>
+  * version : VARCHAR
+  * platform : VARCHAR
+  download_url : VARCHAR
+  * created_at : TIMESTAMP
+  ..
+  unique (game_id, version)
+}
+
+entity playtest {
+  * id : BIGINT <<PK>>
+  --
+  * build_id : BIGINT <<FK>>
+  * title : VARCHAR
+  * budget : DECIMAL(10,2)
+  * start_date : DATE
+  * end_date : DATE
+  * status : VARCHAR
+  reward_rule_type : VARCHAR
+  reward_rule_config : VARCHAR
+}
+
+entity playtest_session {
+  * id : BIGINT <<PK>>
+  --
+  * playtest_id : BIGINT <<FK>>
+  * start_time : TIMESTAMP
+  * duration_minutes : INT
+  * capacity : INT
+  * status : VARCHAR
+}
+
+entity booking {
+  * id : BIGINT <<PK>>
+  --
+  * session_id : BIGINT <<FK>>
+  * tester_id : BIGINT <<FK>>
+  * status : VARCHAR
+  * booked_at : TIMESTAMP
+}
+
+entity report {
+  * id : BIGINT <<PK>>
+  --
+  * report_type : VARCHAR (BUG / FEEDBACK)
+  * playtest_id : BIGINT <<FK>>
+  * author_id : BIGINT <<FK>>
+  * title : VARCHAR
+  description : VARCHAR
+  * status : VARCHAR
+  * submitted_at : TIMESTAMP
+  ..bug only..
+  steps_to_reproduce : VARCHAR
+  expected_result : VARCHAR
+  actual_result : VARCHAR
+  severity : VARCHAR
+  duplicate_of_id : BIGINT <<FK>>
+  ..feedback only..
+  fun_rating : INT
+  difficulty_rating : INT
+  comments : VARCHAR
+}
+
+entity payout {
+  * id : BIGINT <<PK>>
+  --
+  * playtest_id : BIGINT <<FK>>
+  * tester_id : BIGINT <<FK>>
+  * amount : DECIMAL(10,2)
+  * status : VARCHAR
+  * created_at : TIMESTAMP
+  paid_at : TIMESTAMP
+}
+
+entity record_lock {
+  * id : BIGINT <<PK>>
+  --
+  * report_id : BIGINT <<FK, unique>>
+  * locked_by_id : BIGINT <<FK>>
+  * locked_at : TIMESTAMP
+  * expires_at : TIMESTAMP
+}
+
+entity audit_entry {
+  * id : BIGINT <<PK>>
+  --
+  * changed_by_id : BIGINT <<FK>>
+  * entity_type : VARCHAR
+  * entity_id : BIGINT
+  * field : VARCHAR
+  old_value : VARCHAR
+  new_value : VARCHAR
+  * changed_at : TIMESTAMP
+}
+
+app_user ||--o{ game
+game ||--o{ build
+build ||--o{ playtest
+playtest ||--o{ playtest_session
+playtest_session ||--o{ booking
+app_user ||--o{ booking
+playtest ||--o{ report
+app_user ||--o{ report
+report |o--o{ report
+playtest ||--o{ payout
+app_user ||--o{ payout
+report ||--o| record_lock
+app_user ||--o{ record_lock
+app_user ||--o{ audit_entry
+@enduml
