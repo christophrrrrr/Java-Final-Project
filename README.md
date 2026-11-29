@@ -46,6 +46,31 @@ Once it's running:
 | Swagger UI | http://localhost:8080/swagger-ui.html |
 | H2 console | http://localhost:8080/h2-console (JDBC URL `jdbc:h2:mem:playtestdb`, user `sa`, no password) |
 
+## Trying the API
+
+There's no login yet (area E), so every request that changes something says who is calling with an
+`X-User-Id` header. The sample data loaded at startup has these users (all invented):
+
+| Id | User | Role |
+| --- | --- | --- |
+| 1 | Alex Rivera | Developer (owns "Lantern Keeper") |
+| 2 | Sam Okafor | Developer (owns "Orbit Rush") |
+| 3 | Tina Park | Tester |
+| 4 | Leo Novak | Tester |
+| 5 | Quinn Larsen | QA lead |
+| 6 | Fiona Hale | Finance |
+| 7 | Adam Brooks | Admin |
+
+```bash
+curl localhost:8080/api/games
+curl -X POST localhost:8080/api/games -H "X-User-Id: 1" -H "Content-Type: application/json" \
+     -d '{"title":"Moss Garden","genre":"Cozy sim"}'
+# 403: a tester can't create games
+curl -X POST localhost:8080/api/games -H "X-User-Id: 3" -H "Content-Type: application/json" -d '{"title":"x"}'
+```
+
+All endpoints are listed in Swagger UI.
+
 ## Project structure
 
 ```
@@ -81,3 +106,6 @@ fields, the JPA mapping and the relationships for their part.
 | Project skeleton (pom.xml, packages, empty model stubs) | Claude | Project setup from our proposal | Reviewed together | `mvnw test`, app starts |
 | `GlobalExceptionHandler`, `ErrorResponse`, `PlaytestException` | Claude | Central error handling in the format the brief asks for | | `GlobalExceptionHandlerTest` |
 | M1 diagrams (`docs/design/*.puml`), `docs/M1-Design.pdf` | Claude | Use-case, class and ER diagrams from our proposal and area split | | Checked against the proposal |
+| Area A: `Game`, `Build`, `Playtest`, minimal `User` | Claude | Entities from our class diagram | | Used by the service tests and the sample data |
+| Area A: `GameService`, `PlaytestService` | Claude | Services with the ownership, duplicate version and date rules from issue #1 | | `GameServiceTest`, `PlaytestServiceTest` (20 tests). Broke the date rule on purpose: 2 tests failed |
+| Area A: controllers, DTOs, `SampleDataLoader`, extra cases in `GlobalExceptionHandler` | Claude | REST endpoints, request validation, invented sample data, 400 for a missing `X-User-Id` header | | `RequestValidationTest`, plus every error case tried with curl against the running app |
