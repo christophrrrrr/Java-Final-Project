@@ -1,11 +1,12 @@
 package com.playtestmanager.config;
 
+import com.playtestmanager.dto.BugReportRequest;
 import com.playtestmanager.dto.FeatureRequest;
+import com.playtestmanager.dto.FeedbackReportRequest;
 import com.playtestmanager.dto.FeatureResponse;
 import com.playtestmanager.dto.PlaytestRequest;
 import com.playtestmanager.dto.SessionRequest;
 import com.playtestmanager.model.Booking;
-import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
 import com.playtestmanager.model.Game;
@@ -14,7 +15,6 @@ import com.playtestmanager.model.PlaytestSession;
 import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.Severity;
-import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
 import com.playtestmanager.repository.BookingRepository;
 import com.playtestmanager.repository.BugReportRepository;
@@ -23,11 +23,11 @@ import com.playtestmanager.repository.GameRepository;
 import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
 import com.playtestmanager.repository.PlaytestSessionRepository;
-import com.playtestmanager.repository.TestFeatureRepository;
 import com.playtestmanager.repository.TokenTransactionRepository;
 import com.playtestmanager.repository.UserRepository;
 import com.playtestmanager.service.PayoutService;
 import com.playtestmanager.service.PlaytestService;
+import com.playtestmanager.service.ReportService;
 import com.playtestmanager.service.SessionService;
 import com.playtestmanager.service.TokenLedgerService;
 import org.slf4j.Logger;
@@ -61,23 +61,22 @@ public class SampleDataLoader implements CommandLineRunner {
     private final TokenTransactionRepository transactionRepository;
     private final PlaytestService playtestService;
     private final TokenLedgerService tokenLedgerService;
-    private final TestFeatureRepository featureRepository;
     private final BugReportRepository bugReportRepository;
     private final PayoutRepository payoutRepository;
     private final PayoutService payoutService;
     private final SessionService sessionService;
     private final PlaytestSessionRepository sessionRepository;
     private final BookingRepository bookingRepository;
+    private final ReportService reportService;
     private final Clock clock;
 
     public SampleDataLoader(UserRepository userRepository, GameRepository gameRepository,
                             BuildRepository buildRepository, PlaytestRepository playtestRepository,
                             TokenTransactionRepository transactionRepository, PlaytestService playtestService,
-                            TokenLedgerService tokenLedgerService, TestFeatureRepository featureRepository,
-                            BugReportRepository bugReportRepository, PayoutRepository payoutRepository,
+                            TokenLedgerService tokenLedgerService, BugReportRepository bugReportRepository, PayoutRepository payoutRepository,
                             PayoutService payoutService, SessionService sessionService,
                             PlaytestSessionRepository sessionRepository, BookingRepository bookingRepository,
-                            Clock clock) {
+                            ReportService reportService, Clock clock) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.buildRepository = buildRepository;
@@ -85,13 +84,13 @@ public class SampleDataLoader implements CommandLineRunner {
         this.transactionRepository = transactionRepository;
         this.playtestService = playtestService;
         this.tokenLedgerService = tokenLedgerService;
-        this.featureRepository = featureRepository;
         this.bugReportRepository = bugReportRepository;
         this.payoutRepository = payoutRepository;
         this.payoutService = payoutService;
         this.sessionService = sessionService;
         this.sessionRepository = sessionRepository;
         this.bookingRepository = bookingRepository;
+        this.reportService = reportService;
         this.clock = clock;
     }
 
@@ -108,7 +107,7 @@ public class SampleDataLoader implements CommandLineRunner {
         User sam = userRepository.save(new User("sam.dev", "Sam Okafor", Role.DEVELOPER));
         User tina = userRepository.save(new User("tina.tester", "Tina Park", Role.TESTER, Platform.WINDOWS));
         User leo = userRepository.save(new User("leo.tester", "Leo Novak", Role.TESTER, Platform.ANDROID));
-        userRepository.save(new User("quinn.qa", "Quinn Larsen", Role.QA_LEAD));
+        User quinn = userRepository.save(new User("quinn.qa", "Quinn Larsen", Role.QA_LEAD));
         User fiona = userRepository.save(new User("fiona.finance", "Fiona Hale", Role.FINANCE));
         userRepository.save(new User("adam.admin", "Adam Brooks", Role.ADMIN));
         userRepository.save(new User("mia.tester", "Mia Chen", Role.TESTER, Platform.WINDOWS));
@@ -154,22 +153,34 @@ public class SampleDataLoader implements CommandLineRunner {
                 new FeatureRequest("Frame rate on older phones", FeatureType.PERFORMANCE));
         playtestService.openPlaytest(sam.getId(), beta);
 
-        // Bug reports (area C will add the real triage). The beta uses the standard bounties: 200 / 80 / 20.
-        TestFeature racesFeature = featureRepository.findById(races.id()).orElseThrow();
-        TestFeature frameRateFeature = featureRepository.findById(frameRate.id()).orElseThrow();
-        BugReport crash = bug(racesFeature, tina, "Crash when two players cross the finish line at the same time",
-                Severity.CRITICAL, ReportStatus.VERIFIED, now);
-        BugReport slowIce = bug(frameRateFeature, leo, "Frame rate drops to 15 fps on the ice planet",
-                Severity.MAJOR, ReportStatus.VERIFIED, now);
-        bug(frameRateFeature, tina, "Ice planet is slow", Severity.MAJOR, ReportStatus.DUPLICATE, now);
-        BugReport typo = bug(racesFeature, leo, "Typo in the lobby: 'Wating for players'",
-                Severity.MINOR, ReportStatus.VERIFIED, now);
-        bug(racesFeature, tina, "Car colours are too similar", Severity.MINOR, ReportStatus.NEW, now);
+        // Bug reports, submitted by the testers and triaged by Quinn. The beta uses the standard bounties: 200 / 80 / 20.
+        Long crash = bug(tina, beta, races.id(), "Crash when two players cross the finish line at the same time",
+                Severity.CRITICAL, "1. Start an online race with two players\n2. Both cross the line in the same frame",
+                "The faster player wins", "The game freezes and closes");
+        Long slowIce = bug(leo, beta, frameRate.id(), "Frame rate drops to 15 fps on the ice planet", Severity.MAJOR,
+                "1. Pick the ice planet on a phone from 2020\n2. Drive one lap", "A steady 30 fps", "15 fps or less");
+        Long slowIceAgain = bug(tina, beta, frameRate.id(), "Ice planet is slow", Severity.MAJOR,
+                "Drive on the ice planet", "Smooth driving", "It stutters");
+        Long typo = bug(leo, beta, races.id(), "Typo in the lobby: 'Wating for players'", Severity.MINOR,
+                "Open the online lobby", "'Waiting for players'", "'Wating for players'");
+        bug(tina, beta, races.id(), "Car colours are too similar", Severity.MINOR,
+                "Start a race with four players", "Four clearly different colours", "Red and orange look the same");
+        reportService.submitFeedbackReport(leo.getId(), beta,
+                new FeedbackReportRequest(4, 3, "Races are fun, the ice planet is too hard on an older phone"));
+
+        // Quinn triages: three bugs verified, the second ice planet report is a duplicate of Leo's earlier one,
+        // the colour report stays NEW
+        for (Long verified : new Long[] {crash, slowIce, typo}) {
+            reportService.changeStatus(quinn.getId(), verified, ReportStatus.IN_TRIAGE);
+            reportService.changeStatus(quinn.getId(), verified, ReportStatus.VERIFIED);
+        }
+        reportService.changeStatus(quinn.getId(), slowIceAgain, ReportStatus.IN_TRIAGE);
+        reportService.markDuplicate(quinn.getId(), slowIceAgain, slowIce);
 
         // Finance pays Tina 200 for the crash and Leo 80 for the slow ice planet; the typo payout (20) waits
         payInFull(fiona, crash);
         payInFull(fiona, slowIce);
-        payoutService.createPayout(fiona.getId(), typo.getId());
+        payoutService.createPayout(fiona.getId(), typo);
 
         // Sessions: Lantern Keeper (Windows) tomorrow 10:00-11:00 and 11:00-12:00, back to back. Tina booked the first.
         LocalDateTime tomorrowTen = today.plusDays(1).atTime(LocalTime.of(10, 0));
@@ -198,16 +209,15 @@ public class SampleDataLoader implements CommandLineRunner {
     }
 
     /** Runs a payout through the whole workflow: create, approve, pay. */
-    private void payInFull(User finance, BugReport bug) {
-        Long payoutId = payoutService.createPayout(finance.getId(), bug.getId()).id();
+    private void payInFull(User finance, Long bugReportId) {
+        Long payoutId = payoutService.createPayout(finance.getId(), bugReportId).id();
         payoutService.approvePayout(finance.getId(), payoutId);
         payoutService.payPayout(finance.getId(), payoutId);
     }
 
-    private BugReport bug(TestFeature feature, User author, String title, Severity severity, ReportStatus status,
-                          LocalDateTime now) {
-        BugReport bug = new BugReport(feature, author, title, severity, now);
-        bug.changeStatus(status);
-        return bugReportRepository.save(bug);
+    private Long bug(User tester, Long playtestId, Long featureId, String title, Severity severity, String steps,
+                     String expected, String actual) {
+        return reportService.submitBugReport(tester.getId(), playtestId,
+                new BugReportRequest(featureId, title, severity, steps, expected, actual)).id();
     }
 }

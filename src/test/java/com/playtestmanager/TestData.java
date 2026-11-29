@@ -8,6 +8,7 @@ import com.playtestmanager.model.Game;
 import com.playtestmanager.model.Platform;
 import com.playtestmanager.model.Playtest;
 import com.playtestmanager.model.PlaytestSession;
+import com.playtestmanager.model.Report;
 import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.Severity;
@@ -18,6 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Ready-made entities for unit tests. Ids are normally set by the database,
@@ -77,9 +79,27 @@ public final class TestData {
     public static BugReport bugReport(Long id, TestFeature feature, User author, Severity severity,
                                       ReportStatus status) {
         BugReport bug = new BugReport(feature, author, "Bug " + id, severity, NOW);
-        bug.changeStatus(status);
+        moveTo(bug, status);
         ReflectionTestUtils.setField(bug, "id", id);
         return bug;
+    }
+
+    /** Walks a NEW report through the workflow to {@code target}, the shortest allowed way. */
+    public static void moveTo(Report report, ReportStatus target) {
+        for (ReportStatus step : pathFromNew(target)) {
+            report.changeStatus(step);
+        }
+    }
+
+    private static List<ReportStatus> pathFromNew(ReportStatus target) {
+        return switch (target) {
+            case NEW -> List.of();
+            case IN_TRIAGE -> List.of(ReportStatus.IN_TRIAGE);
+            case VERIFIED, DUPLICATE, REJECTED, NEEDS_INFO -> List.of(ReportStatus.IN_TRIAGE, target);
+            case FIXED -> List.of(ReportStatus.IN_TRIAGE, ReportStatus.VERIFIED, ReportStatus.FIXED);
+            case CLOSED -> List.of(ReportStatus.IN_TRIAGE, ReportStatus.VERIFIED, ReportStatus.FIXED,
+                    ReportStatus.CLOSED);
+        };
     }
 
     public static Wallet wallet(User user, long balance) {
