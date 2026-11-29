@@ -1,11 +1,14 @@
 package com.playtestmanager;
 
+import com.playtestmanager.model.BugReport;
 import com.playtestmanager.model.Build;
 import com.playtestmanager.model.FeatureType;
 import com.playtestmanager.model.Game;
 import com.playtestmanager.model.Platform;
 import com.playtestmanager.model.Playtest;
+import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
+import com.playtestmanager.model.Severity;
 import com.playtestmanager.model.TestFeature;
 import com.playtestmanager.model.User;
 import com.playtestmanager.model.Wallet;
@@ -67,6 +70,14 @@ public final class TestData {
         TestFeature feature = new TestFeature(playtest, "Feature " + id, type);
         ReflectionTestUtils.setField(feature, "id", id);
         return feature;
+    }
+
+    public static BugReport bugReport(Long id, TestFeature feature, User author, Severity severity,
+                                      ReportStatus status) {
+        BugReport bug = new BugReport(feature, author, "Bug " + id, severity, NOW);
+        bug.changeStatus(status);
+        ReflectionTestUtils.setField(bug, "id", id);
+        return bug;
     }
 
     public static Wallet wallet(User user, long balance) {

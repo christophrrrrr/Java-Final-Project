@@ -108,7 +108,7 @@ public class TokenLedgerService {
 
     /**
      * Finance pays a tester for a confirmed bug, out of the pot of the feature the bug is in.
-     * Until area D adds payouts, finance calls this directly with the amount.
+     * Called by PayoutService when finance pays an approved payout.
      */
     public TransactionResponse payReward(Long userId, Long featureId, RewardRequest request) {
         User payer = userService.requireUser(userId);
