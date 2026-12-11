@@ -111,6 +111,28 @@ class ReportWorkflowTest {
     }
 
     @Test
+    void repointDuplicateTo_movesTheLinkAndKeepsDuplicate() {
+        BugReport first = TestData.bugReport(50L, feature, tester, Severity.MAJOR, ReportStatus.VERIFIED);
+        BugReport second = TestData.bugReport(51L, feature, tester, Severity.MAJOR, ReportStatus.IN_TRIAGE);
+        BugReport third = TestData.bugReport(52L, feature, tester, Severity.MAJOR, ReportStatus.IN_TRIAGE);
+        third.markDuplicateOf(second);
+
+        third.repointDuplicateTo(first);
+
+        assertThat(third.getDuplicateOf()).isSameAs(first);
+        assertThat(third.getStatus()).isEqualTo(ReportStatus.DUPLICATE);
+    }
+
+    @Test
+    void repointDuplicateTo_onlyForDuplicates() {
+        BugReport first = TestData.bugReport(50L, feature, tester, Severity.MAJOR, ReportStatus.VERIFIED);
+        BugReport open = TestData.bugReport(51L, feature, tester, Severity.MAJOR, ReportStatus.IN_TRIAGE);
+
+        assertThrows(IllegalStateException.class, () -> open.repointDuplicateTo(first));
+        assertThat(open.getDuplicateOf()).isNull();
+    }
+
+    @Test
     void markDuplicateOf_newReportMustBeTriagedFirst() {
         BugReport original = TestData.bugReport(50L, feature, tester, Severity.MAJOR, ReportStatus.VERIFIED);
         BugReport copy = TestData.bugReport(51L, feature, tester, Severity.MAJOR, ReportStatus.NEW);

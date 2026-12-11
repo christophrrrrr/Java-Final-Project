@@ -10,4 +10,7 @@ public interface BugReportRepository extends JpaRepository<BugReport, Long> {
 
     /** Bugs of every playtest of one build with one status, e.g. the VERIFIED ones for the known-issues list. */
     List<BugReport> findByPlaytestBuildIdAndStatus(Long buildId, ReportStatus status);
+
+    /** The duplicates that point at one original, oldest first. */
+    List<BugReport> findByDuplicateOfIdOrderByIdAsc(Long originalId);
 }

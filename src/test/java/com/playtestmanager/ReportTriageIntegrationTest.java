@@ -96,4 +96,33 @@ class ReportTriageIntegrationTest {
 
         assertThrows(InvalidDuplicateException.class, () -> reportService.markDuplicate(qa, older, newer));
     }
+
+    private Long submitBug(String tester, String title) {
+        Long featureId = featureRepository.findByPlaytestIdOrderByIdAsc(beta().getId()).get(0).getId();
+        return reportService.submitBugReport(user(tester).getId(), beta().getId(),
+                new BugReportRequest(featureId, title, Severity.MINOR, "Look", "Right", "Wrong")).id();
+    }
+
+    @Test
+    void duplicatesFollowTheirOriginalWhenItBecomesADuplicate() {
+        // Arrange: three reports of one bug, c is marked as a duplicate of b first
+        Long qa = user("quinn.qa").getId();
+        Long a = submitBug("leo.tester", "Horn is silent");
+        Long b = submitBug("tina.tester", "No horn sound");
+        Long c = submitBug("leo.tester", "Horn broken");
+        for (Long id : new Long[] {a, b, c}) {
+            reportService.changeStatus(qa, id, ReportStatus.IN_TRIAGE);
+        }
+        reportService.markDuplicate(qa, c, b);
+
+        // Act: b turns out to be a duplicate of a
+        reportService.markDuplicate(qa, b, a);
+
+        // Assert: c points straight at a, and a can still be rejected afterwards
+        assertThat(reportService.getReport(qa, c).duplicateOfId()).isEqualTo(a);
+        assertThat(reportService.getReport(qa, b).duplicateOfId()).isEqualTo(a);
+        assertThat(reportService.changeStatus(qa, a, ReportStatus.REJECTED).status())
+                .isEqualTo(ReportStatus.REJECTED);
+        assertThat(reportService.getReport(qa, c).status()).isEqualTo(ReportStatus.DUPLICATE);
+    }
 }
