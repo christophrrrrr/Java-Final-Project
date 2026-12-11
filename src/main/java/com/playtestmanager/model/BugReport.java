@@ -93,6 +93,21 @@ public class BugReport extends Report {
         this.duplicateOf = original;
     }
 
+    /**
+     * Moves an existing duplicate to a new original, when its old original became a duplicate itself.
+     * The status stays DUPLICATE, so no workflow step is taken.
+     */
+    public void repointDuplicateTo(BugReport newOriginal) {
+        Objects.requireNonNull(newOriginal, "newOriginal");
+        if (getStatus() != ReportStatus.DUPLICATE) {
+            throw new IllegalStateException("Only a duplicate can be moved to another original");
+        }
+        if (newOriginal == this) {
+            throw new IllegalArgumentException("A report cannot duplicate itself");
+        }
+        this.duplicateOf = newOriginal;
+    }
+
     /** The QA lead corrects the severity during triage. The service checks when this is allowed. */
     public void changeSeverity(Severity newSeverity) {
         this.severity = Objects.requireNonNull(newSeverity, "severity");

@@ -337,6 +337,44 @@ class ReportServiceTest {
         assertThrows(UnauthorizedActionException.class, () -> service.markDuplicate(3L, 51L, 50L));
     }
 
+    @Test
+    void markDuplicate_movesTheDuplicatesOfTheBugToTheNewOriginal() {
+        // Arrange: 52 is already a duplicate of 51, then 51 turns out to be a duplicate of 50
+        BugReport first = bug(50L, tester, ReportStatus.VERIFIED);
+        BugReport second = bug(51L, otherTester, ReportStatus.IN_TRIAGE);
+        BugReport third = bug(52L, otherTester, ReportStatus.IN_TRIAGE);
+        third.markDuplicateOf(second);
+        callerIs(qaLead);
+        when(bugReportRepository.findById(51L)).thenReturn(Optional.of(second));
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(first));
+        when(bugReportRepository.findByDuplicateOfIdOrderByIdAsc(51L)).thenReturn(List.of(third));
+
+        // Act
+        service.markDuplicate(5L, 51L, 50L);
+
+        // Assert: no chain 52 -> 51 -> 50 is left, both point straight at 50
+        assertThat(second.getDuplicateOf()).isSameAs(first);
+        assertThat(third.getDuplicateOf()).isSameAs(first);
+        assertThat(third.getStatus()).isEqualTo(ReportStatus.DUPLICATE);
+        verify(auditService).record(qaLead, AuditRecordType.REPORT, 52L, "duplicateOf", 51L, 50L);
+        verify(lockService, never()).claim(qaLead, third);
+    }
+
+    @Test
+    void changeStatus_originalWithDuplicatesCanStillBeRejected() {
+        BugReport original = bug(50L, tester, ReportStatus.IN_TRIAGE);
+        BugReport copy = bug(51L, otherTester, ReportStatus.IN_TRIAGE);
+        copy.markDuplicateOf(original);
+        callerIs(qaLead);
+        reportExists(original);
+
+        ReportResponse response = service.changeStatus(5L, 50L, ReportStatus.REJECTED);
+
+        assertThat(response.status()).isEqualTo(ReportStatus.REJECTED);
+        assertThat(copy.getStatus()).isEqualTo(ReportStatus.DUPLICATE);
+        assertThat(copy.getDuplicateOf()).isSameAs(original);
+    }
+
     // --- severity ---
 
     @Test

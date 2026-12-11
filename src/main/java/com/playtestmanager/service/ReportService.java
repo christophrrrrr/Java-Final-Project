@@ -44,6 +44,9 @@ import java.util.Set;
  *   <li>DUPLICATE is only set through {@link #markDuplicate}, which needs the original report</li>
  *   <li>the earliest report of a bug stays the original: the original must be older than the duplicate, and if
  *       the chosen original is itself a duplicate, the link goes to its original</li>
+ *   <li>when a bug that already has duplicates becomes a duplicate itself, its duplicates are moved to the new
+ *       original, so there are never chains of duplicates</li>
+ *   <li>an original that has duplicates can still be rejected; its duplicates stay DUPLICATE and keep their link</li>
  *   <li>the severity can only be corrected before the bug is verified, so the reward amount is fixed from then on</li>
  *   <li>a tester sees their own reports and the confirmed reports of others; the game's developer, QA leads,
  *       finance and admins see all reports of a playtest</li>
@@ -168,7 +171,8 @@ public class ReportService {
 
     /**
      * Marks a bug as a duplicate of an earlier one. If {@code originalId} is itself a duplicate, the link goes to
-     * its original, so every duplicate points straight at the earliest report.
+     * its original, so every duplicate points straight at the earliest report. Reports that were duplicates of
+     * {@code bugReportId} are moved to the same original, so no chain is left behind.
      */
     public ReportResponse markDuplicate(Long userId, Long bugReportId, Long originalId) {
         User qaLead = userService.requireUser(userId);
@@ -199,6 +203,7 @@ public class ReportService {
         bug.markDuplicateOf(original);
         auditService.record(qaLead, AuditRecordType.REPORT, bugReportId, "status", before,
                 bug.getStatus() + " of report " + original.getId());
+        repointDuplicates(qaLead, bug, original);
         releaseIfFinal(bug);
         return ReportResponse.from(bug);
     }
@@ -220,6 +225,18 @@ public class ReportService {
     }
 
     // --- helpers ---
+
+    /**
+     * Moves every duplicate of {@code oldOriginal} to {@code newOriginal}. Those duplicates are final, so their
+     * locks were already released and none is taken here; each move is still written to the audit log.
+     */
+    private void repointDuplicates(User qaLead, BugReport oldOriginal, BugReport newOriginal) {
+        for (BugReport duplicate : bugReportRepository.findByDuplicateOfIdOrderByIdAsc(oldOriginal.getId())) {
+            duplicate.repointDuplicateTo(newOriginal);
+            auditService.record(qaLead, AuditRecordType.REPORT, duplicate.getId(), "duplicateOf",
+                    oldOriginal.getId(), newOriginal.getId());
+        }
+    }
 
     /**
      * A QA lead takes or renews the lock. The developer marking FIXED is not triaging, so they don't take it,
