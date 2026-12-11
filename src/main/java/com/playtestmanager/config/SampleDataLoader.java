@@ -16,6 +16,7 @@ import com.playtestmanager.model.ReportStatus;
 import com.playtestmanager.model.Role;
 import com.playtestmanager.model.Severity;
 import com.playtestmanager.model.User;
+import com.playtestmanager.repository.AuditEntryRepository;
 import com.playtestmanager.repository.BookingRepository;
 import com.playtestmanager.repository.BugReportRepository;
 import com.playtestmanager.repository.BuildRepository;
@@ -23,6 +24,7 @@ import com.playtestmanager.repository.GameRepository;
 import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.PlaytestRepository;
 import com.playtestmanager.repository.PlaytestSessionRepository;
+import com.playtestmanager.repository.RecordLockRepository;
 import com.playtestmanager.repository.TokenTransactionRepository;
 import com.playtestmanager.repository.UserRepository;
 import com.playtestmanager.service.PayoutService;
@@ -40,6 +42,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 
 /**
  * Loads invented sample data at startup so the app can be demoed straight away.
@@ -47,7 +50,8 @@ import java.time.LocalTime;
  *
  * <p>Tokens are moved through the services, not saved directly, so every balance has matching transactions.
  *
- * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin, 8 tester.
+ * <p>User ids for the X-User-Id header: 1-2 developers, 3-4 testers, 5 QA lead, 6 finance, 7 admin, 8 tester,
+ * 9 second QA lead (for showing the record lock).
  */
 @Component
 public class SampleDataLoader implements CommandLineRunner {
@@ -68,6 +72,8 @@ public class SampleDataLoader implements CommandLineRunner {
     private final PlaytestSessionRepository sessionRepository;
     private final BookingRepository bookingRepository;
     private final ReportService reportService;
+    private final RecordLockRepository lockRepository;
+    private final AuditEntryRepository auditRepository;
     private final Clock clock;
 
     public SampleDataLoader(UserRepository userRepository, GameRepository gameRepository,
@@ -76,7 +82,8 @@ public class SampleDataLoader implements CommandLineRunner {
                             TokenLedgerService tokenLedgerService, BugReportRepository bugReportRepository, PayoutRepository payoutRepository,
                             PayoutService payoutService, SessionService sessionService,
                             PlaytestSessionRepository sessionRepository, BookingRepository bookingRepository,
-                            ReportService reportService, Clock clock) {
+                            ReportService reportService, RecordLockRepository lockRepository,
+                            AuditEntryRepository auditRepository, Clock clock) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.buildRepository = buildRepository;
@@ -91,6 +98,8 @@ public class SampleDataLoader implements CommandLineRunner {
         this.sessionRepository = sessionRepository;
         this.bookingRepository = bookingRepository;
         this.reportService = reportService;
+        this.lockRepository = lockRepository;
+        this.auditRepository = auditRepository;
         this.clock = clock;
     }
 
@@ -109,8 +118,12 @@ public class SampleDataLoader implements CommandLineRunner {
         User leo = userRepository.save(new User("leo.tester", "Leo Novak", Role.TESTER, Platform.ANDROID));
         User quinn = userRepository.save(new User("quinn.qa", "Quinn Larsen", Role.QA_LEAD));
         User fiona = userRepository.save(new User("fiona.finance", "Fiona Hale", Role.FINANCE));
-        userRepository.save(new User("adam.admin", "Adam Brooks", Role.ADMIN));
-        userRepository.save(new User("mia.tester", "Mia Chen", Role.TESTER, Platform.WINDOWS));
+        User adam = userRepository.save(new User("adam.admin", "Adam Brooks", Role.ADMIN));
+        User mia = userRepository.save(new User("mia.tester", "Mia Chen", Role.TESTER, Platform.WINDOWS));
+        User nadia = userRepository.save(new User("nadia.qa", "Nadia Sorensen", Role.QA_LEAD));
+        for (User user : List.of(alex, sam, tina, leo, quinn, fiona, adam, mia, nadia)) {
+            user.changeEmail(user.getUsername() + "@example.com");
+        }
 
         Game lantern = gameRepository.save(new Game("Lantern Keeper",
                 "A puzzle platformer about guiding light through a flooded tower.", "Puzzle platformer", alex, now));
@@ -201,11 +214,15 @@ public class SampleDataLoader implements CommandLineRunner {
         sessionService.createSession(sam.getId(), beta,
                 new SessionRequest(today.plusDays(2).atTime(LocalTime.of(18, 0)), 90, 4, Platform.ANDROID));
 
+        // Quinn's triage above took record locks. Drop them, so the demo starts with every report unlocked.
+        // The audit entries of that triage stay, as history.
+        lockRepository.deleteAll();
+
         log.info("Sample data loaded: {} users, {} games, {} builds, {} playtests, {} bug reports, {} payouts, "
-                        + "{} token transactions, {} sessions, {} bookings", userRepository.count(),
+                        + "{} token transactions, {} sessions, {} bookings, {} audit entries", userRepository.count(),
                 gameRepository.count(), buildRepository.count(), playtestRepository.count(),
                 bugReportRepository.count(), payoutRepository.count(), transactionRepository.count(),
-                sessionRepository.count(), bookingRepository.count());
+                sessionRepository.count(), bookingRepository.count(), auditRepository.count());
     }
 
     /** Runs a payout through the whole workflow: create, approve, pay. */

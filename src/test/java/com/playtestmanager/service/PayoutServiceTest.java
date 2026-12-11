@@ -1,5 +1,6 @@
 package com.playtestmanager.service;
 
+import com.playtestmanager.model.AuditRecordType;
 import com.playtestmanager.TestData;
 import com.playtestmanager.dto.PayoutResponse;
 import com.playtestmanager.dto.RewardRequest;
@@ -66,6 +67,8 @@ class PayoutServiceTest {
     UserService userService;
     @Mock
     TokenLedgerService tokenLedgerService;
+    @Mock
+    AuditService auditService;
 
     PayoutService service;
 
@@ -80,7 +83,7 @@ class PayoutServiceTest {
     void setUp() {
         Clock fixedClock = Clock.fixed(TestData.NOW.toInstant(ZoneOffset.UTC), ZoneOffset.UTC);
         service = new PayoutService(payoutRepository, bugReportRepository, featureRepository, playtestService,
-                userService, tokenLedgerService, fixedClock);
+                userService, tokenLedgerService, auditService, fixedClock);
     }
 
     private BugReport bug(Long id, Severity severity, ReportStatus status) {
@@ -400,5 +403,40 @@ class PayoutServiceTest {
 
         assertThat(overview.funded()).isZero();
         assertThat(overview.features()).isEmpty();
+    }
+
+    // --- area E: audit log ---
+
+    @Test
+    void approvePayout_isWrittenToTheAuditLog() {
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(payoutRepository.findById(70L)).thenReturn(Optional.of(payout(70L, PayoutStatus.PENDING)));
+
+        service.approvePayout(6L, 70L);
+
+        verify(auditService).record(finance, AuditRecordType.PAYOUT, 70L, "status", PayoutStatus.PENDING,
+                PayoutStatus.APPROVED);
+    }
+
+    @Test
+    void setRewardRule_isWrittenToTheAuditLogOldToNew() {
+        Playtest draft = TestData.draftPlaytest(30L, build);
+        when(userService.requireUser(1L)).thenReturn(developer);
+        when(playtestService.requirePlaytest(30L)).thenReturn(draft);
+
+        service.setRewardRule(1L, 30L, new RewardRuleRequest(RewardRuleType.FLAT, 50L, null, null, null));
+
+        verify(auditService).record(developer, AuditRecordType.PLAYTEST, 30L, "rewardRule",
+                "SEVERITY_BOUNTY 200/80/20", "FLAT 50");
+    }
+
+    @Test
+    void setRewardRule_refusedChangeIsNotAudited() {
+        when(userService.requireUser(1L)).thenReturn(developer);
+        when(playtestService.requirePlaytest(30L)).thenReturn(TestData.openPlaytest(30L, build));
+
+        assertThrows(InvalidPlaytestStateException.class, () -> service.setRewardRule(1L, 30L,
+                new RewardRuleRequest(RewardRuleType.FLAT, 50L, null, null, null)));
+        verify(auditService, never()).record(any(), any(), anyLong(), any(), any(), any());
     }
 }
