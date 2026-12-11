@@ -55,7 +55,7 @@
     <tr><td>Team</td><td>Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov</td></tr>
     <tr><td>Repository</td><td>github.com/christophrrrrr/java-final-project</td></tr>
     <tr><td>Stack</td><td>Java 21, Spring Boot 3.5, Spring Data JPA, H2 (in memory), Bean Validation, springdoc-openapi, JUnit 5, Mockito, JaCoCo</td></tr>
-    <tr><td>Build</td><td><code>./mvnw clean package</code>: 305 tests, all green; service package 94% line coverage</td></tr>
+    <tr><td>Build</td><td><code>./mvnw clean package</code>: 310 tests, all green; service package 94% line coverage</td></tr>
   </table>
 
   <div class="toc">
@@ -128,7 +128,7 @@ sessions with bookings, six reports at different stages of triage, and payouts i
   <li>Java 21, Spring Boot 3, Maven (wrapper included). Runs with H2 in memory, no database setup.</li>
   <li>Layered architecture: controllers contain no business rules; every rule is in a service and unit tested without a server or database.</li>
   <li>Tokens are whole numbers (<code>long</code>), euro amounts are <code>BigDecimal</code>, every status is an enum.</li>
-  <li>At least 25 unit tests with JUnit 5 and Mockito, at least 70% line coverage on the service package (we have 290 unit tests and 94%).</li>
+  <li>At least 25 unit tests with JUnit 5 and Mockito, at least 70% line coverage on the service package (we have 294 unit tests and 94%).</li>
   <li>Every error goes through one global handler, returns a consistent JSON body and never shows a stack trace.</li>
 </ul>
 
@@ -371,7 +371,8 @@ Entries have no setters and no endpoint changes or deletes them.</p>
   and 11:00–12:00 can both be booked. The rule is on the entity (<code>PlaytestSession.overlaps</code>), testable without Spring.</li>
   <li><b>A no-show still counts towards capacity</b>, because the tester held the place until the session started.</li>
   <li><b>The earliest report stays the original.</b> Marking a duplicate is refused if the chosen original is newer;
-  a chain of duplicates is followed to the first report. DUPLICATE and REJECTED are final, because CLOSED bugs are
+  a chain of duplicates is followed to the first report, and when a bug that already has duplicates becomes a
+  duplicate itself, its duplicates are moved to the new original, so no chain is ever stored. DUPLICATE and REJECTED are final, because CLOSED bugs are
   paid and a closed duplicate would pay twice for one bug.</li>
 </ul>
 </section>
@@ -409,8 +410,8 @@ exception into the same JSON body:</p>
 <!-- ============================================================ 8 -->
 <section class="flow">
 <h2>8. Testing summary</h2>
-<p><code>./mvnw clean package</code> on a clean clone runs <b>305 tests, all passing</b>: 290 unit tests (JUnit 5,
-Mockito, no Spring context) and 15 integration tests (<code>@SpringBootTest</code> against H2 with the sample data;
+<p><code>./mvnw clean package</code> on a clean clone runs <b>310 tests, all passing</b>: 294 unit tests (JUnit 5,
+Mockito, no Spring context) and 16 integration tests (<code>@SpringBootTest</code> against H2 with the sample data;
 these are extra and don't count towards the 25). Tests follow Arrange / Act / Assert, are named after the behaviour
 (<code>payReward_rejectsMoreThanTheFeatureHasLeft</code>), and use <code>assertThrows</code> for every error case.</p>
 
@@ -419,8 +420,8 @@ these are extra and don't count towards the 25). Tests follow Arrange / Act / As
 <h3>8.1 Tests per class</h3>
 <table>
   <tr><th>Test class</th><th class="num">Tests</th></tr>
-  <tr><td><code>ReportWorkflowTest</code> (model)</td><td class="num">85</td></tr>
-  <tr><td><code>ReportServiceTest</code></td><td class="num">38</td></tr>
+  <tr><td><code>ReportWorkflowTest</code> (model)</td><td class="num">87</td></tr>
+  <tr><td><code>ReportServiceTest</code></td><td class="num">40</td></tr>
   <tr><td><code>PayoutServiceTest</code></td><td class="num">33</td></tr>
   <tr><td><code>SessionServiceTest</code></td><td class="num">28</td></tr>
   <tr><td><code>PlaytestServiceTest</code></td><td class="num">21</td></tr>
@@ -433,22 +434,22 @@ these are extra and don't count towards the 25). Tests follow Arrange / Act / As
   <tr><td><code>AuditServiceTest</code>, <code>TokenModelTest</code></td><td class="num">5 + 5</td></tr>
   <tr><td><code>UserServiceTest</code>, <code>RecordLockTest</code></td><td class="num">4 + 4</td></tr>
   <tr><td><code>GlobalExceptionHandlerTest</code></td><td class="num">2</td></tr>
-  <tr><td><b>Unit tests</b></td><td class="num"><b>290</b></td></tr>
-  <tr><td>Integration: <code>RecordLock</code> (4), <code>ReportTriage</code> (4), <code>TokenFlow</code> (3), <code>SessionBooking</code> (2), <code>RecordLockConcurrency</code> (1), app context (1)</td><td class="num">15</td></tr>
-  <tr><td><b>Total</b></td><td class="num"><b>305</b></td></tr>
+  <tr><td><b>Unit tests</b></td><td class="num"><b>294</b></td></tr>
+  <tr><td>Integration: <code>RecordLock</code> (4), <code>ReportTriage</code> (5), <code>TokenFlow</code> (3), <code>SessionBooking</code> (2), <code>RecordLockConcurrency</code> (1), app context (1)</td><td class="num">16</td></tr>
+  <tr><td><b>Total</b></td><td class="num"><b>310</b></td></tr>
 </table>
 </div>
 <div>
 <h3>8.2 Coverage (JaCoCo)</h3>
 <table>
   <tr><th>Package</th><th class="num">Lines</th><th class="num">Branches</th></tr>
-  <tr><td><b>service</b></td><td class="num"><b>94.1%</b> (578/614)</td><td class="num">94.7%</td></tr>
-  <tr><td>model</td><td class="num">97.9%</td><td class="num">86.4%</td></tr>
+  <tr><td><b>service</b></td><td class="num"><b>94.2%</b> (585/621)</td><td class="num">94.8%</td></tr>
+  <tr><td>model</td><td class="num">97.8%</td><td class="num">86.0%</td></tr>
   <tr><td>config</td><td class="num">99.0%</td><td class="num">83.3%</td></tr>
   <tr><td>dto</td><td class="num">93.9%</td><td class="num">92.9%</td></tr>
   <tr><td>exception</td><td class="num">81.7%</td><td class="num">75.0%</td></tr>
   <tr><td>controller</td><td class="num">32.5%</td><td class="num">–</td></tr>
-  <tr><td><b>All</b></td><td class="num"><b>91.5%</b></td><td class="num">90.4%</td></tr>
+  <tr><td><b>All</b></td><td class="num"><b>91.5%</b></td><td class="num">90.3%</td></tr>
 </table>
 <p>The target was 70% on the service package. Controllers are low on purpose: they hold no rules and are tried
 through Swagger and curl rather than unit tested. The HTML report is written to
