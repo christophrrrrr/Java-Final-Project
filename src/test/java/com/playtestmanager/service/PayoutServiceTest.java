@@ -30,6 +30,7 @@ import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.TestFeatureRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -48,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -191,6 +193,23 @@ class PayoutServiceTest {
         assertThat(response.status()).isEqualTo(PayoutStatus.PENDING);
         assertThat(response.testerId()).isEqualTo(3L);
         assertThat(response.featureId()).isEqualTo(40L);
+    }
+
+    @Test
+    void createPayout_locksThePlaytestBeforeReadingTheBug() {
+        // Arrange
+        BugReport bug = bug(50L, Severity.MAJOR, ReportStatus.VERIFIED);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.save(any(Payout.class))).thenAnswer(call -> call.getArgument(0));
+
+        // Act
+        service.createPayout(6L, 50L);
+
+        // Assert: the lock comes first, so a playtest that is being closed is seen as closed
+        InOrder order = inOrder(playtestService, bugReportRepository);
+        order.verify(playtestService).lockPlaytestOfReport(50L);
+        order.verify(bugReportRepository).findById(50L);
     }
 
     @ParameterizedTest

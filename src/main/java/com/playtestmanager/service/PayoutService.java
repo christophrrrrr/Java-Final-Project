@@ -124,6 +124,8 @@ public class PayoutService {
     /** Creates a PENDING payout for a confirmed bug. The amount comes from the playtest's reward rule. */
     public PayoutResponse createPayout(Long userId, Long bugReportId) {
         requireFinance(userId);
+        // Before the report is loaded: waits for a closePlaytest or createPayout that is busy with this playtest
+        playtestService.lockPlaytestOfReport(bugReportId);
         BugReport bug = bugReportRepository.findById(bugReportId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bug report", bugReportId));
         if (!bug.isConfirmed()) {

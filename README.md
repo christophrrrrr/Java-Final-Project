@@ -111,6 +111,8 @@ at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Pay
 of the feature the bug was found in, and never more than that pot has left.
 A payout can only be created while the playtest is open, and only if it fits in the pot next to the payouts that are
 still waiting, so every payout that is created can also be paid (and the playtest can always be closed afterwards).
+Creating a payout and closing the playtest both lock the playtest row in the database, so when they happen at the
+same moment they run one after the other and these checks still hold.
 
 | What | Endpoint |
 | --- | --- |
