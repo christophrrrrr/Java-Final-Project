@@ -49,7 +49,9 @@ Relationships: `Playtest 1 — * Report * — 1 User (author)`, `BugReport * —
 - **The earliest report stays the original.** `markDuplicate` refuses when the chosen original was submitted
   after the report being marked, and says which way round it should be. Same timestamp: the lower id wins. If the
   chosen original is itself a duplicate, the link follows it to its original, so every duplicate points straight
-  at the first report. The original must be in the same playtest and must not be rejected.
+  at the first report. When a bug that already has duplicates is itself marked as a duplicate, its duplicates are
+  moved to the new original (each move is audited), so no chain is ever stored. The original must be in the same
+  playtest and must not be rejected; an original can still be rejected later, its duplicates then stay DUPLICATE.
 - **DUPLICATE only through its own endpoint.** A duplicate without an original is meaningless, so the generic
   status endpoint refuses DUPLICATE and points to `/duplicate`.
 - **Severity is frozen once verified.** The QA lead can correct it during triage. After VERIFIED the reward
