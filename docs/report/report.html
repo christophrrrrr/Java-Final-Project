@@ -55,7 +55,7 @@
     <tr><td>Team</td><td>Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov</td></tr>
     <tr><td>Repository</td><td>github.com/christophrrrrr/java-final-project</td></tr>
     <tr><td>Stack</td><td>Java 21, Spring Boot 3.5, Spring Data JPA, H2 (in memory), Bean Validation, springdoc-openapi, JUnit 5, Mockito, JaCoCo</td></tr>
-    <tr><td>Build</td><td><code>./mvnw clean package</code>: 301 tests, all green; service package 94% line coverage</td></tr>
+    <tr><td>Build</td><td><code>./mvnw clean package</code>: 305 tests, all green; service package 94% line coverage</td></tr>
   </table>
 
   <div class="toc">
@@ -119,7 +119,7 @@ sessions with bookings, six reports at different stages of triage, and payouts i
   <tr><td>FR5</td><td>QA leads triage reports</td><td>Fixed status workflow (Figure 5); the earliest report stays the original of a duplicate; severity is frozen once verified.</td></tr>
   <tr><td>FR6</td><td>Record lock during triage</td><td>One QA lead at a time; expires 15 minutes after the last action; others can still read.</td></tr>
   <tr><td>FR7</td><td>Token wallets and transactions</td><td>Every token movement is one transaction; a wallet never goes below 0; opening a playtest charges the sum of its features; closing refunds what was not paid out.</td></tr>
-  <tr><td>FR8</td><td>Reward rules and payouts</td><td>Severity bounty (200/80/20) or flat amount, set by the owner while the playtest is a draft; only VERIFIED, FIXED or CLOSED bugs earn a reward; at most one payout per bug; PENDING → APPROVED → PAID; never more than the feature's pot has left.</td></tr>
+  <tr><td>FR8</td><td>Reward rules and payouts</td><td>Severity bounty (200/80/20) or flat amount, set by the owner while the playtest is a draft; only VERIFIED, FIXED or CLOSED bugs of an OPEN playtest earn a reward; at most one payout per bug; the payouts waiting on a feature never add up to more than its pot has left; PENDING → APPROVED → PAID; never more than the feature's pot has left.</td></tr>
   <tr><td>FR9</td><td>Audit log and user accounts</td><td>Status, severity, budget, reward rule and payout changes are logged with who, when, old and new value; only QA leads, finance and admins read the log.</td></tr>
 </table>
 
@@ -128,7 +128,7 @@ sessions with bookings, six reports at different stages of triage, and payouts i
   <li>Java 21, Spring Boot 3, Maven (wrapper included). Runs with H2 in memory, no database setup.</li>
   <li>Layered architecture: controllers contain no business rules; every rule is in a service and unit tested without a server or database.</li>
   <li>Tokens are whole numbers (<code>long</code>), euro amounts are <code>BigDecimal</code>, every status is an enum.</li>
-  <li>At least 25 unit tests with JUnit 5 and Mockito, at least 70% line coverage on the service package (we have 286 unit tests and 94%).</li>
+  <li>At least 25 unit tests with JUnit 5 and Mockito, at least 70% line coverage on the service package (we have 290 unit tests and 94%).</li>
   <li>Every error goes through one global handler, returns a consistent JSON body and never shows a stack trace.</li>
 </ul>
 
@@ -171,9 +171,9 @@ and ownership before it changes anything (403 otherwise). Section 6.7 explains w
     <b>Flow:</b> the QA lead sends the next status → the service claims the record lock (or renews it) → the workflow checks the transition → the change and its audit entry are saved in the same transaction. A final status releases the lock.<br>
     <b>Alternatives:</b> another QA lead holds an active lock → 409 <code>RecordLockedException</code> naming the holder and expiry; a transition the workflow does not allow → 409 <code>InvalidStatusTransitionException</code> listing the allowed next statuses; not a QA lead → 403.</td></tr>
   <tr><td><b>Pay a reward</b><br>Actor: finance</td><td>
-    <b>Pre:</b> the bug is VERIFIED, FIXED or CLOSED and has no payout yet.<br>
+    <b>Pre:</b> the bug is VERIFIED, FIXED or CLOSED, its playtest is OPEN, and it has no payout yet.<br>
     <b>Flow:</b> finance creates a payout (amount from the playtest's reward rule and the bug's severity) → approves it → pays it: the ledger moves the tokens from the feature's pot to the tester's wallet and records a REWARD transaction. Approval and payment are audited.<br>
-    <b>Alternatives:</b> bug not confirmed or already paid → 409 <code>ReportNotEligibleException</code>; paying a payout that is not approved → 409; pot too small → 409 <code>FeatureBudgetExceededException</code>, the payout stays approved and nothing moves.</td></tr>
+    <b>Alternatives:</b> bug not confirmed or already paid → 409 <code>ReportNotEligibleException</code>; playtest not open → 409; the reward is more than the feature's pot has left after the payouts already waiting on it → 409 <code>FeatureBudgetExceededException</code>, so every payout that is created can also be paid; paying a payout that is not approved → 409.</td></tr>
   <tr><td><b>Close playtest</b><br>Actor: developer</td><td>
     <b>Flow:</b> the owner closes an open playtest → every feature's leftover tokens go back to the developer in one REFUND transaction.<br>
     <b>Alternatives:</b> payouts still pending or approved → 409, because there would be nothing left to pay them from; already closed → 409.</td></tr>
@@ -310,6 +310,7 @@ reports and the confirmed bugs of others.</p>
   <tr><th style="width:22%">Risk</th><th style="width:30%">Mechanism</th><th>Why this one</th></tr>
   <tr><td>Two testers take the last place in a session</td><td>Session row loaded with <code>PESSIMISTIC_WRITE</code> inside <code>bookSession</code></td><td>The second waits, then sees the session as full and gets 409. A retry would not help the loser, so waiting is better than failing late.</td></tr>
   <tr><td>Two payments change one wallet</td><td><code>@Version</code> on <code>Wallet</code> (optimistic)</td><td>Conflicts are rare and short; the second save fails with 409 "Someone else changed this at the same time" instead of silently overwriting.</td></tr>
+  <tr><td>A payout created while the playtest closes</td><td>Playtest row locked with <code>PESSIMISTIC_WRITE</code> by <code>closePlaytest</code> and, before the bug is read, by <code>createPayout</code></td><td>Closing refunds the pot; without the lock a payout could be promised from tokens that were just refunded. Whichever comes second sees the other's result.</td></tr>
   <tr><td>One bug paid twice</td><td>Unique <code>payout.bug_report_id</code> plus a service check</td><td>The service gives a clear message; the constraint catches a race the check could miss.</td></tr>
 </table>
 
@@ -408,7 +409,7 @@ exception into the same JSON body:</p>
 <!-- ============================================================ 8 -->
 <section class="flow">
 <h2>8. Testing summary</h2>
-<p><code>./mvnw clean package</code> on a clean clone runs <b>301 tests, all passing</b>: 286 unit tests (JUnit 5,
+<p><code>./mvnw clean package</code> on a clean clone runs <b>305 tests, all passing</b>: 290 unit tests (JUnit 5,
 Mockito, no Spring context) and 15 integration tests (<code>@SpringBootTest</code> against H2 with the sample data;
 these are extra and don't count towards the 25). Tests follow Arrange / Act / Assert, are named after the behaviour
 (<code>payReward_rejectsMoreThanTheFeatureHasLeft</code>), and use <code>assertThrows</code> for every error case.</p>
@@ -420,7 +421,7 @@ these are extra and don't count towards the 25). Tests follow Arrange / Act / As
   <tr><th>Test class</th><th class="num">Tests</th></tr>
   <tr><td><code>ReportWorkflowTest</code> (model)</td><td class="num">85</td></tr>
   <tr><td><code>ReportServiceTest</code></td><td class="num">38</td></tr>
-  <tr><td><code>PayoutServiceTest</code></td><td class="num">29</td></tr>
+  <tr><td><code>PayoutServiceTest</code></td><td class="num">33</td></tr>
   <tr><td><code>SessionServiceTest</code></td><td class="num">28</td></tr>
   <tr><td><code>PlaytestServiceTest</code></td><td class="num">21</td></tr>
   <tr><td><code>TokenLedgerServiceTest</code></td><td class="num">17</td></tr>
@@ -432,22 +433,22 @@ these are extra and don't count towards the 25). Tests follow Arrange / Act / As
   <tr><td><code>AuditServiceTest</code>, <code>TokenModelTest</code></td><td class="num">5 + 5</td></tr>
   <tr><td><code>UserServiceTest</code>, <code>RecordLockTest</code></td><td class="num">4 + 4</td></tr>
   <tr><td><code>GlobalExceptionHandlerTest</code></td><td class="num">2</td></tr>
-  <tr><td><b>Unit tests</b></td><td class="num"><b>286</b></td></tr>
+  <tr><td><b>Unit tests</b></td><td class="num"><b>290</b></td></tr>
   <tr><td>Integration: <code>RecordLock</code> (4), <code>ReportTriage</code> (4), <code>TokenFlow</code> (3), <code>SessionBooking</code> (2), <code>RecordLockConcurrency</code> (1), app context (1)</td><td class="num">15</td></tr>
-  <tr><td><b>Total</b></td><td class="num"><b>301</b></td></tr>
+  <tr><td><b>Total</b></td><td class="num"><b>305</b></td></tr>
 </table>
 </div>
 <div>
 <h3>8.2 Coverage (JaCoCo)</h3>
 <table>
   <tr><th>Package</th><th class="num">Lines</th><th class="num">Branches</th></tr>
-  <tr><td><b>service</b></td><td class="num"><b>94.0%</b> (564/600)</td><td class="num">94.6%</td></tr>
+  <tr><td><b>service</b></td><td class="num"><b>94.1%</b> (578/614)</td><td class="num">94.7%</td></tr>
   <tr><td>model</td><td class="num">97.9%</td><td class="num">86.4%</td></tr>
   <tr><td>config</td><td class="num">99.0%</td><td class="num">83.3%</td></tr>
   <tr><td>dto</td><td class="num">93.9%</td><td class="num">92.9%</td></tr>
   <tr><td>exception</td><td class="num">81.7%</td><td class="num">75.0%</td></tr>
   <tr><td>controller</td><td class="num">32.5%</td><td class="num">–</td></tr>
-  <tr><td><b>All</b></td><td class="num"><b>91.4%</b></td><td class="num">90.3%</td></tr>
+  <tr><td><b>All</b></td><td class="num"><b>91.5%</b></td><td class="num">90.4%</td></tr>
 </table>
 <p>The target was 70% on the service package. Controllers are low on purpose: they hold no rules and are tried
 through Swagger and curl rather than unit tested. The HTML report is written to
@@ -467,7 +468,7 @@ through Swagger and curl rather than unit tested. The HTML report is written to
 <table>
   <tr><th style="width:20%">Area</th><th style="width:40%">Normal case</th><th>Edge or error case</th></tr>
   <tr><td>Cost and budget</td><td><code>addFeature_costComesFromFeatureTypeAndAddsUp</code>, <code>openPlaytest_paysForFeaturesAndOpens</code>, <code>closePlaytest_openPlaytestRefundsLeftoverTokens</code>, <code>getTokenOverview_addsUpPaidPendingAndLeftPerFeature</code></td><td><code>openPlaytest_staysDraftWhenDeveloperCannotPay</code>, <code>payReward_rejectsMoreThanTheFeatureHasLeft</code>, <code>payReward_allowsPayingExactlyWhatIsLeft</code>, <code>wallet_cannotGoBelowZero</code></td></tr>
-  <tr><td>Payment rules</td><td><code>severityBounty_paysPerSeverity</code>, <code>flatReward_paysTheSameForEverySeverity</code>, <code>createPayout_verifiedBugGetsBountyForItsSeverity</code></td><td><code>createPayout_rejectsBugThatIsNotConfirmed</code>, <code>createPayout_rejectsBugThatAlreadyHasAPayout</code>, <code>severityBounty_rejectsZeroAmount</code>, <code>setRewardRule_rejectsOpenPlaytest</code></td></tr>
+  <tr><td>Payment rules</td><td><code>severityBounty_paysPerSeverity</code>, <code>flatReward_paysTheSameForEverySeverity</code>, <code>createPayout_verifiedBugGetsBountyForItsSeverity</code></td><td><code>createPayout_rejectsBugThatIsNotConfirmed</code>, <code>createPayout_rejectsBugThatAlreadyHasAPayout</code>, <code>createPayout_rejectsRewardBiggerThanWhatIsLeftAfterWaitingPayouts</code>, <code>severityBounty_rejectsZeroAmount</code>, <code>setRewardRule_rejectsOpenPlaytest</code></td></tr>
   <tr><td>Conflict detection</td><td>Booking a free session; a touching session is allowed (<code>overlaps_falseForSessionsThatTouch</code>)</td><td>Overlapping booking, same session twice, full session, wrong platform (all 409)</td></tr>
   <tr><td>Record locking</td><td>Free lock is taken; holder renews; expired lock is taken over; holder releases</td><td>Second QA lead refused; lost insert race is a 409; lock not shown after expiry; <code>RecordLockConcurrencyTest</code></td></tr>
   <tr><td>Role-based access</td><td><code>updateGame_ownerCanChangeDetails</code>; finance and developer see all reports</td><td><code>updateGame_rejectsDeveloperWhoDoesNotOwnGame</code>, <code>payReward_rejectsUserWhoIsNotFinance</code>, <code>getReport_testerCannotSeeUnverifiedReportOfAnotherTester</code></td></tr>
