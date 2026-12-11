@@ -1,0 +1,18 @@
+@startuml layers
+!include _style.iuml
+skinparam componentStyle rectangle
+rectangle "controller\n8 REST controllers, thin:\nread X-User-Id, call a service, return a DTO" as C
+rectangle "dto\nrequest records with @Valid constraints,\nresponse records (entities never leave the API)" as D
+rectangle "service\n10 services: every business rule,\naccess check, lock and audit hook" as S
+rectangle "model\n15 entity classes + enums,\nRewardRule strategy" as M
+rectangle "repository\n14 Spring Data JPA interfaces" as R
+rectangle "exception\nPlaytestException hierarchy,\nGlobalExceptionHandler" as E
+database "H2 (in memory)" as DB
+C --> D
+C --> S
+S --> M
+S --> R
+R --> DB
+S ..> E : throws
+C ..> E : handled by
+@enduml

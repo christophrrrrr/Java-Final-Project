@@ -1,0 +1,28 @@
+@startuml lock-sequence
+!include _style.iuml
+autonumber
+participant "Quinn\n(QA lead)" as Q
+participant "Nadia\n(QA lead)" as N
+participant ReportService as RS
+participant RecordLockService as LS
+database "record_lock" as DB
+Q -> RS : changeStatus(5, IN_TRIAGE)
+activate RS
+RS -> LS : claim(report 5, Quinn)
+LS -> DB : SELECT ... FOR UPDATE\nWHERE report_id = 5
+DB --> LS : no row
+LS -> DB : INSERT (report 5, Quinn,\nexpires now + 15 min)
+RS -> RS : report.changeStatus(IN_TRIAGE)\naudit.record(...)
+RS --> Q : 200 OK (commit)
+deactivate RS
+N -> RS : changeSeverity(5, MAJOR)
+activate RS
+RS -> LS : claim(report 5, Nadia)
+LS -> DB : SELECT ... FOR UPDATE
+DB --> LS : Quinn, active until 10:45
+LS --> RS : RecordLockedException
+RS --> N : 409 "being triaged by\nQuinn Larsen until 10:45"
+deactivate RS
+N -> RS : getReport(5)
+RS --> N : 200 OK (reading never needs the lock)
+@enduml

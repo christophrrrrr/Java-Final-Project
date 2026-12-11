@@ -1,0 +1,77 @@
+@startuml class-reports
+!include _style.iuml
+hide circle
+
+abstract class Report {
+  -id : Long
+  -status : ReportStatus
+  -submittedAt : LocalDateTime
+  +changeStatus(next)
+  +{abstract} getType() : String
+}
+class BugReport {
+  -title : String
+  -severity : Severity
+  -stepsToReproduce : String
+  -expectedResult : String
+  -actualResult : String
+  +isConfirmed() : boolean
+  +markDuplicateOf(original)
+  +changeSeverity(severity)
+  +isEarlierThan(other) : boolean
+}
+class FeedbackReport {
+  -funRating : Integer
+  -difficultyRating : Integer
+  -comments : String
+}
+enum ReportStatus {
+  NEW, IN_TRIAGE, NEEDS_INFO
+  VERIFIED, FIXED, CLOSED
+  DUPLICATE, REJECTED
+  +nextStatuses() : Set
+  +canMoveTo(next) : boolean
+  +isFinal() : boolean
+}
+class Payout {
+  -tokens : long
+  -status : PayoutStatus
+  -createdAt : LocalDateTime
+  -paidAt : LocalDateTime
+  +approve()
+  +markPaid(now)
+  +isWaiting() : boolean
+}
+class RecordLock {
+  +{static} DURATION = 15 min
+  -lockedAt : LocalDateTime
+  -expiresAt : LocalDateTime
+  +isActiveAt(now) : boolean
+  +isHeldBy(user) : boolean
+  +hand(user, now)
+}
+class AuditEntry {
+  -recordType : AuditRecordType
+  -recordId : Long
+  -field : String
+  -oldValue : String
+  -newValue : String
+  -changedAt : LocalDateTime
+}
+class Playtest
+class TestFeature
+class User
+
+Report <|-- BugReport
+Report <|-- FeedbackReport
+Report ..> ReportStatus
+Playtest "1" -- "0..*" Report
+Report "0..*" -- "1" User : author >
+BugReport "0..*" -- "1" TestFeature : found in >
+BugReport "0..*" -- "0..1" BugReport : duplicateOf >
+Payout "0..1" -- "1" BugReport : pays >
+Payout "0..*" -- "1" User : tester >
+RecordLock "0..1" -- "1" Report : locks >
+RecordLock "0..*" -- "1" User : holder >
+AuditEntry "0..*" -- "1" User : changedBy >
+@enduml

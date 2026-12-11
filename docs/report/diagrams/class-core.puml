@@ -1,0 +1,113 @@
+@startuml class-core
+!include _style.iuml
+hide circle
+
+class User {
+  -id : Long
+  -username : String
+  -displayName : String
+  -email : String
+  -role : Role
+  -platform : Platform
+  +hasRole(role) : boolean
+}
+class Game {
+  -title : String
+  -genre : String
+  -description : String
+  -createdAt : LocalDateTime
+  +isOwnedBy(user) : boolean
+  +updateDetails(...)
+}
+class Build {
+  -version : String
+  -platform : Platform
+  -downloadUrl : String
+}
+class Playtest {
+  -title : String
+  -tokenCost : long
+  -startDate : LocalDate
+  -endDate : LocalDate
+  -status : PlaytestStatus
+  -rewardRuleType : RewardRuleType
+  +getRewardRule() : RewardRule
+  +useFlatReward(tokens)
+  +useSeverityBounty(c, m, mi)
+  +addFeatureCost(tokens)
+  +open()
+  +close()
+}
+class TestFeature {
+  -name : String
+  -type : FeatureType
+  -tokenCost : long
+  -tokensPaid : long
+  -tokensRefunded : long
+  +getTokensLeft() : long
+  +payOut(tokens)
+  +refundRemaining() : long
+}
+class PlaytestSession {
+  -startTime : LocalDateTime
+  -durationMinutes : int
+  -capacity : int
+  -platform : Platform
+  -status : SessionStatus
+  +endTime() : LocalDateTime
+  +overlaps(other) : boolean
+}
+class Booking {
+  -status : BookingStatus
+  -bookedAt : LocalDateTime
+  +cancel()
+  +markAttended()
+  +markNoShow()
+}
+class Wallet {
+  -balance : long
+  -version : Long  <<@Version>>
+  +canAfford(tokens) : boolean
+  +credit(tokens)
+  +debit(tokens)
+}
+class TokenTransaction {
+  -type : TransactionType
+  -tokens : long
+  -euroAmount : BigDecimal
+  -note : String
+  -createdAt : LocalDateTime
+  +{static} purchase(...)
+  +{static} fundPlaytest(...)
+  +{static} reward(...)
+  +{static} refund(...)
+  +{static} cashOut(...)
+}
+interface RewardRule <<Strategy>> {
+  +rewardFor(severity) : long
+  +totalFor(bugs) : long
+}
+class SeverityBountyRule {
+  -critical : long
+  -major : long
+  -minor : long
+  +{static} standard()
+}
+class FlatRewardRule {
+  -tokensPerBug : long
+}
+
+User "1" -- "0..*" Game : owns >
+Game "1" *-- "0..*" Build
+Build "1" *-- "0..*" Playtest
+Playtest "1" *-- "1..*" TestFeature
+Playtest "1" *-- "0..*" PlaytestSession
+PlaytestSession "1" *-- "0..*" Booking
+Booking "0..*" -- "1" User : tester >
+User "1" -- "0..1" Wallet
+TokenTransaction "0..*" -- "0..1" User : from / to >
+TokenTransaction "0..*" -- "0..1" TestFeature
+Playtest ..> RewardRule : creates
+RewardRule <|.. SeverityBountyRule
+RewardRule <|.. FlatRewardRule
+@enduml

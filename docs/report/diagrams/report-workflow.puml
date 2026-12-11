@@ -1,0 +1,16 @@
+@startuml report-workflow
+!include _style.iuml
+hide empty description
+[*] --> NEW
+NEW --> IN_TRIAGE
+IN_TRIAGE --> VERIFIED
+IN_TRIAGE --> NEEDS_INFO
+NEEDS_INFO --> IN_TRIAGE
+IN_TRIAGE --> DUPLICATE : /duplicate only
+IN_TRIAGE --> REJECTED
+VERIFIED --> FIXED : QA lead or\ngame's developer
+FIXED --> CLOSED
+DUPLICATE --> [*]
+REJECTED --> [*]
+CLOSED --> [*]
+@enduml

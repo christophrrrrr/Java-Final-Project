@@ -1,0 +1,69 @@
+@startuml use-cases
+!include _style.iuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor Developer as dev
+actor Tester as tester
+actor "QA Lead" as qa
+actor Finance as fin
+actor Admin as admin
+
+package "Games, playtests and sessions" {
+  usecase "Manage games and builds" as UC1
+  usecase "Create playtest,\nadd features to test" as UC2
+  usecase "Set reward rule" as UC3
+  usecase "Open / close playtest" as UC4
+  usecase "Schedule sessions,\nrecord attendance" as UC5
+  usecase "Book / cancel session" as UC8
+}
+package "Tokens" {
+  usecase "Buy tokens" as UC6
+  usecase "View wallet and transactions" as UCw
+  usecase "Cash out tokens" as UC11
+  usecase "Move tokens\n(ledger transaction)" as UCpay
+  usecase "Create, approve\nand pay payout" as UC16
+  usecase "View token overview\nand attendance" as UC17
+}
+package "Reports and triage" {
+  usecase "Submit bug report\nor feedback" as UC9
+  usecase "View known issues" as UC10
+  usecase "Mark verified bug FIXED" as UC7
+  usecase "Triage report" as UC12
+  usecase "Mark duplicate" as UC14
+  usecase "Correct severity" as UC15
+  usecase "Take record lock" as UC13
+}
+package "Accounts and audit" {
+  usecase "View audit log" as UC18
+  usecase "View user accounts" as UC19
+}
+
+dev --> UC1
+dev --> UC2
+dev --> UC3
+dev --> UC4
+dev --> UC5
+dev --> UC6
+dev --> UCw
+dev --> UC7
+tester --> UC8
+tester --> UCw
+tester --> UC11
+tester --> UC9
+tester --> UC10
+qa --> UC12
+qa --> UC14
+qa --> UC15
+qa --> UC18
+fin --> UC16
+fin --> UC17
+fin --> UC18
+admin --> UC18
+admin --> UC19
+UC4 ..> UCpay : <<include>>
+UC16 ..> UCpay : <<include>>
+UC12 ..> UC13 : <<include>>
+UC15 ..> UC13 : <<include>>
+UC14 ..> UC12 : <<extend>>
+@enduml
