@@ -22,7 +22,7 @@
         <springdoc.version>2.10.1</springdoc.version>
         <jacoco.version>0.8.16</jacoco.version>
         <!-- The submission wants TeamName_ProjectName.jar: change team.name here if the team picks another name -->
-        <team.name>PlaytestTeam</team.name>
+        <team.name>group9</team.name>
     </properties>
 
     <dependencies>
@@ -62,7 +62,7 @@
     </dependencies>
 
     <build>
-        <!-- mvnw clean package builds target/PlaytestTeam_PlaytestManager.jar -->
+        <!-- mvnw clean package builds target/group9_PlaytestManager.jar -->
         <finalName>${team.name}_PlaytestManager</finalName>
         <plugins>
             <plugin>

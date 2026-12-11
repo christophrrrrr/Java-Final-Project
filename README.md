@@ -38,7 +38,7 @@ Team: Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan R
 ./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
 ./mvnw test                   # run all tests, coverage report in target/site/jacoco/index.html
 ./mvnw clean package          # build the executable JAR in target/
-java -jar target/PlaytestTeam_PlaytestManager.jar
+java -jar target/group9_PlaytestManager.jar
 ```
 
 Once it's running:

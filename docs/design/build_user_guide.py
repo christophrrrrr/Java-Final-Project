@@ -1,4 +1,4 @@
-"""Build docs/UserGuide.pdf and docs/PlaytestTeam_RunningInstructions.pdf.
+"""Build docs/UserGuide.pdf and docs/group9_RunningInstructions.pdf.
 
 Needs: pip install pymupdf
   python docs/design/build_user_guide.py docs
@@ -10,7 +10,7 @@ import pymupdf
 OUT_DIR = sys.argv[1]
 A4 = pymupdf.paper_rect("a4")
 M = 50  # margin in points
-JAR = "PlaytestTeam_PlaytestManager.jar"
+JAR = "group9_PlaytestManager.jar"
 TEAM = "Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov"
 
 CSS = """
@@ -81,7 +81,7 @@ USER_GUIDE = f"""
 <p>Game developers get their games playtested. A developer pays tokens for a playtest, and every feature they want
 tested has its own price. Testers book a session, play the game and report bugs and feedback. A QA lead triages the
 reports, and finance pays testers tokens for every confirmed bug. 1 token = 0.10 EUR, all money is simulated.
-The system is a REST API; how to start it is in <code>PlaytestTeam_RunningInstructions.pdf</code>
+The system is a REST API; how to start it is in <code>group9_RunningInstructions.pdf</code>
 (short version: <code>java -jar {JAR}</code>, then open <code>http://localhost:8080/swagger-ui.html</code>).</p>
 {LOGIN}
 <h2>3. Sample users</h2>
@@ -257,4 +257,4 @@ def build(html, title, out):
 
 
 build(USER_GUIDE, "Playtest Manager - User guide", f"{OUT_DIR}/UserGuide.pdf")
-build(RUNNING, "Playtest Manager - Running instructions", f"{OUT_DIR}/PlaytestTeam_RunningInstructions.pdf")
+build(RUNNING, "Playtest Manager - Running instructions", f"{OUT_DIR}/group9_RunningInstructions.pdf")
