@@ -1,0 +1,27 @@
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam ArrowColor #4A6FA5
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F7F9FC
+  BorderColor #4A6FA5
+  HeaderBackgroundColor #E3ECF7
+}
+skinparam package {
+  BorderColor #8A9BB5
+  FontStyle bold
+}
+skinparam usecase {
+  BackgroundColor #EEF4FB
+  BorderColor #4A6FA5
+}
+skinparam state {
+  BackgroundColor #EEF4FB
+  BorderColor #4A6FA5
+}
+skinparam rectangle {
+  BackgroundColor #EEF4FB
+  BorderColor #4A6FA5
+}
+hide empty members

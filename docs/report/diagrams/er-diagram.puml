@@ -1,0 +1,169 @@
+@startuml er-diagram
+!include _style.iuml
+hide circle
+skinparam class {
+  BackgroundColor #FFFFFF
+}
+
+entity app_user {
+  * id : BIGINT <<PK>>
+  --
+  * username : VARCHAR(50) <<unique>>
+  * display_name : VARCHAR(100)
+  email : VARCHAR(120) <<unique>>
+  * role : ENUM
+  platform : ENUM
+}
+entity wallet {
+  * id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK, unique>>
+  * balance : BIGINT
+  version : BIGINT
+}
+entity game {
+  * id : BIGINT <<PK>>
+  --
+  * owner_id : BIGINT <<FK>>
+  * title : VARCHAR(100)
+  genre : VARCHAR(50)
+  description : VARCHAR(2000)
+  * created_at : TIMESTAMP
+}
+entity build {
+  * id : BIGINT <<PK>>
+  --
+  * game_id : BIGINT <<FK>>
+  * version : VARCHAR(30)
+  * platform : ENUM
+  download_url : VARCHAR(500)
+  * created_at : TIMESTAMP
+  ..
+  unique (game_id, version)
+}
+entity playtest {
+  * id : BIGINT <<PK>>
+  --
+  * build_id : BIGINT <<FK>>
+  * title : VARCHAR(100)
+  * token_cost : BIGINT
+  * start_date, end_date : DATE
+  * status : ENUM
+  * reward_rule_type : ENUM
+  * flat_reward : BIGINT
+  * critical_reward, major_reward,
+    minor_reward : BIGINT
+}
+entity test_feature {
+  * id : BIGINT <<PK>>
+  --
+  * playtest_id : BIGINT <<FK>>
+  * name : VARCHAR(100)
+  * type : ENUM
+  * token_cost : BIGINT
+  * tokens_paid : BIGINT
+  * tokens_refunded : BIGINT
+}
+entity playtest_session {
+  * id : BIGINT <<PK>>
+  --
+  * playtest_id : BIGINT <<FK>>
+  * start_time : TIMESTAMP
+  * duration_minutes : INT
+  * capacity : INT
+  * platform : ENUM
+  * status : ENUM
+}
+entity booking {
+  * id : BIGINT <<PK>>
+  --
+  * session_id : BIGINT <<FK>>
+  * tester_id : BIGINT <<FK>>
+  * status : ENUM
+  * booked_at : TIMESTAMP
+}
+entity report {
+  * id : BIGINT <<PK>>
+  --
+  * report_type : VARCHAR (BUG / FEEDBACK)
+  * playtest_id : BIGINT <<FK>>
+  * author_id : BIGINT <<FK>>
+  * status : ENUM
+  * submitted_at : TIMESTAMP
+  .. bug only ..
+  feature_id : BIGINT <<FK>>
+  duplicate_of_id : BIGINT <<FK>>
+  title, severity,
+  steps_to_reproduce,
+  expected_result, actual_result
+  .. feedback only ..
+  fun_rating, difficulty_rating : INT
+  comments : VARCHAR(2000)
+}
+entity payout {
+  * id : BIGINT <<PK>>
+  --
+  * bug_report_id : BIGINT <<FK, unique>>
+  * tester_id : BIGINT <<FK>>
+  * feature_id : BIGINT <<FK>>
+  * tokens : BIGINT
+  * status : ENUM
+  * created_at : TIMESTAMP
+  paid_at : TIMESTAMP
+}
+entity token_transaction {
+  * id : BIGINT <<PK>>
+  --
+  * type : ENUM
+  * tokens : BIGINT
+  from_user_id : BIGINT <<FK>>
+  to_user_id : BIGINT <<FK>>
+  playtest_id : BIGINT <<FK>>
+  feature_id : BIGINT <<FK>>
+  euro_amount : NUMERIC(10,2)
+  note : VARCHAR(200)
+  * created_at : TIMESTAMP
+}
+entity record_lock {
+  * id : BIGINT <<PK>>
+  --
+  * report_id : BIGINT <<FK, unique>>
+  * holder_id : BIGINT <<FK>>
+  * locked_at : TIMESTAMP
+  * expires_at : TIMESTAMP
+}
+entity audit_entry {
+  * id : BIGINT <<PK>>
+  --
+  * record_type : ENUM
+  * record_id : BIGINT
+  * field : VARCHAR(40)
+  old_value, new_value : VARCHAR(200)
+  * changed_by_id : BIGINT <<FK>>
+  * changed_at : TIMESTAMP
+  ..
+  index (record_type, record_id)
+}
+
+app_user ||--o| wallet
+app_user ||--o{ game
+game ||--o{ build
+build ||--o{ playtest
+playtest ||--|{ test_feature
+playtest ||--o{ playtest_session
+playtest_session ||--o{ booking
+app_user ||--o{ booking
+playtest ||--o{ report
+app_user ||--o{ report
+test_feature |o--o{ report
+report |o--o{ report
+report ||--o| payout
+test_feature ||--o{ payout
+app_user ||--o{ payout
+test_feature |o--o{ token_transaction
+playtest |o--o{ token_transaction
+app_user |o--o{ token_transaction
+report ||--o| record_lock
+app_user ||--o{ record_lock
+app_user ||--o{ audit_entry
+@enduml

@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Playtest Manager: Final Report</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; line-height: 1.4;
+         color: #1d2433; margin: 0; }
+  h1 { font-size: 24pt; margin: 0 0 4pt; color: #1d2433; letter-spacing: -0.3pt; }
+  h2 { font-size: 14.5pt; margin: 0 0 8pt; padding-bottom: 3pt; border-bottom: 1.2pt solid #4a6fa5; color: #1d2433;
+       break-after: avoid; }
+  h3 { font-size: 11pt; margin: 13pt 0 4pt; color: #2d4a73; break-after: avoid; }
+  h4 { font-size: 9.8pt; margin: 9pt 0 2pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin-bottom: 2pt; }
+  code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 8.4pt; color: #2d4a73;
+         background: #f1f4f9; padding: 0 2pt; border-radius: 2pt; }
+  td code { overflow-wrap: anywhere; }
+  pre { font-family: "DejaVu Sans Mono", Consolas, monospace; font-size: 8.2pt; background: #f4f6fa;
+        border-left: 2pt solid #4a6fa5; padding: 5pt 8pt; margin: 4pt 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 3pt 0 8pt; font-size: 8.1pt; break-inside: auto; }
+  tr { break-inside: avoid; }
+  th { background: #e3ecf7; text-align: left; font-weight: 600; }
+  th, td { border: 0.5pt solid #b4c0d3; padding: 2pt 4pt; vertical-align: top; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  section { break-before: page; }
+  section.flow { break-before: auto; margin-top: 16pt; }
+  figure { margin: 6pt 0 10pt; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; }
+  figcaption { font-size: 8.4pt; color: #5a6478; margin-top: 3pt; }
+  .sub { color: #5a6478; font-size: 10.5pt; margin-bottom: 14pt; }
+  .cover { padding-top: 30mm; }
+  .cover .rule { height: 3pt; background: #4a6fa5; width: 60mm; margin: 10pt 0 16pt; }
+  .meta td { border: none; padding: 1.5pt 10pt 1.5pt 0; font-size: 9.6pt; }
+  .meta td:first-child { color: #5a6478; width: 32mm; }
+  .toc { margin-top: 22mm; }
+  .toc ol { padding-left: 14pt; }
+  .toc li { margin-bottom: 3pt; }
+  .note { background: #f4f6fa; border-left: 2pt solid #8a9bb5; padding: 5pt 8pt; margin: 4pt 0 8pt; break-inside: avoid; }
+  .two { display: flex; gap: 12pt; align-items: flex-start; }
+  .two > * { flex: 1; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<div class="cover">
+  <h1>Playtest Manager</h1>
+  <div class="sub">Final project report · Java Final Project · December 2026</div>
+  <div class="rule"></div>
+  <table class="meta">
+    <tr><td>Team</td><td>Christoph Rintz, Kiril Petrovski, Will Kaspersen, Declan van Dam, Elshan Ragimov</td></tr>
+    <tr><td>Repository</td><td>github.com/christophrrrrr/java-final-project</td></tr>
+    <tr><td>Stack</td><td>Java 21, Spring Boot 3.5, Spring Data JPA, H2 (in memory), Bean Validation, springdoc-openapi, JUnit 5, Mockito, JaCoCo</td></tr>
+    <tr><td>Build</td><td><code>./mvnw clean package</code>: 305 tests, all green; service package 94% line coverage</td></tr>
+  </table>
+
+  <div class="toc">
+    <h3>Contents</h3>
+    <ol>
+      <li>Introduction and mapping to the brief</li>
+      <li>Requirements and roles</li>
+      <li>Use cases</li>
+      <li>Architecture and UML class diagrams</li>
+      <li>ER diagram and database schema</li>
+      <li>Design decisions (record lock, read-only policy, money, patterns)</li>
+      <li>Exception handling and validation</li>
+      <li>Testing summary</li>
+      <li>Known limitations</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ============================================================ 1 -->
+<section>
+<h2>1. Introduction and mapping to the brief</h2>
+<p>Playtest Manager is a system where game developers get their games playtested. Developers publish builds of
+their games and run playtests. Testers book a time slot, play the game, and report bugs and feedback. A QA lead
+triages every report, and testers earn tokens for every bug that is confirmed. Developers pay for a playtest in
+tokens, and every feature they want tested has its own price. Finance approves and pays the rewards. All money is
+simulated: 1 token is worth €0.10.</p>
+<p>We proposed this topic instead of the medical center case. It keeps every hard part of the main case: several
+roles with different permissions, records that belong to different owners, money that must add up, a record that
+only one user may edit at a time, and an audit trail. The table shows how each required part of the brief maps
+onto our domain.</p>
+
+<table>
+  <tr><th style="width:27%">Medical center (brief)</th><th style="width:33%">Playtest Manager</th><th>Where in the code</th></tr>
+  <tr><td>Patient management, unique IDs</td><td>Games, builds (unique version per game), playtests</td><td><code>GameService</code>, <code>PlaytestService</code></td></tr>
+  <tr><td>Specialty-specific clinical records</td><td>Bug reports and feedback reports with different fields</td><td><code>Report</code> (abstract), <code>BugReport</code>, <code>FeedbackReport</code></td></tr>
+  <tr><td>Appointments with statuses, no overlaps</td><td>Sessions and bookings; no overlapping bookings for a tester, no full sessions, platform must match</td><td><code>SessionService</code>, <code>PlaytestSession.overlaps</code></td></tr>
+  <tr><td>Reminders (mock notification)</td><td>Booking reminder written to the log</td><td><code>NotificationService</code></td></tr>
+  <tr><td>Budget, estimate vs actual cost, balance</td><td>Playtest budget = sum of feature prices; each feature has a pot with paid and left amounts; leftover refunded on close</td><td><code>TokenLedgerService</code>, <code>TestFeature</code>, <code>Wallet</code></td></tr>
+  <tr><td>Configurable specialist payment, only completed and approved cases</td><td>Reward rule per playtest (Strategy); only confirmed bugs are paid; finance approves, then pays</td><td><code>RewardRule</code>, <code>PayoutService</code></td></tr>
+  <tr><td>Record locking with timeout</td><td>QA lead locks a report while triaging it, 15-minute timeout</td><td><code>RecordLock</code>, <code>RecordLockService</code></td></tr>
+  <tr><td>Audit log</td><td>Who changed a status, severity, budget, reward rule or payout, when, old → new</td><td><code>AuditEntry</code>, <code>AuditService</code></td></tr>
+  <tr><td>Receptionist, dentist, podiatrist, finance, admin</td><td>Developer, tester, QA lead, finance, admin</td><td><code>Role</code> enum, checks in every service</td></tr>
+</table>
+
+<p>The application is a REST API built with Spring Boot. It runs with <code>java -jar</code> and an in-memory H2
+database, so no setup is needed. Every endpoint can be tried in Swagger UI at
+<code>http://localhost:8080/swagger-ui.html</code>. Invented sample data is loaded at startup: nine users covering
+all five roles, two games (<em>Lantern Keeper</em> and <em>Orbit Rush</em>), three playtests (two open, one draft),
+sessions with bookings, six reports at different stages of triage, and payouts in every state.</p>
+
+<!-- ============================================================ 2 -->
+<section class="flow">
+<h2>2. Requirements and roles</h2>
+<h3>2.1 Functional requirements</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:34%">Requirement</th><th>Rules the system enforces</th></tr>
+  <tr><td>FR1</td><td>Developers manage games, builds and playtests</td><td>Only the owner changes a game; a build version is unique per game; a playtest goes DRAFT → OPEN → CLOSED; the end date cannot be before the start date.</td></tr>
+  <tr><td>FR2</td><td>Developers price what they want tested</td><td>Each feature type has a fixed token price (UI 200 … online multiplayer 1500); the price is copied onto the feature; features can only be added to a draft.</td></tr>
+  <tr><td>FR3</td><td>Developers schedule sessions; testers book and cancel them</td><td>No overlapping bookings for one tester; no booking a full session; the tester's platform must match; cancel only before the start; attendance only after the start.</td></tr>
+  <tr><td>FR4</td><td>Testers submit bug reports and feedback</td><td>Only while the playtest is OPEN; a bug belongs to a feature of the same playtest; ratings 1 to 5.</td></tr>
+  <tr><td>FR5</td><td>QA leads triage reports</td><td>Fixed status workflow (Figure 5); the earliest report stays the original of a duplicate; severity is frozen once verified.</td></tr>
+  <tr><td>FR6</td><td>Record lock during triage</td><td>One QA lead at a time; expires 15 minutes after the last action; others can still read.</td></tr>
+  <tr><td>FR7</td><td>Token wallets and transactions</td><td>Every token movement is one transaction; a wallet never goes below 0; opening a playtest charges the sum of its features; closing refunds what was not paid out.</td></tr>
+  <tr><td>FR8</td><td>Reward rules and payouts</td><td>Severity bounty (200/80/20) or flat amount, set by the owner while the playtest is a draft; only VERIFIED, FIXED or CLOSED bugs of an OPEN playtest earn a reward; at most one payout per bug; the payouts waiting on a feature never add up to more than its pot has left; PENDING → APPROVED → PAID; never more than the feature's pot has left.</td></tr>
+  <tr><td>FR9</td><td>Audit log and user accounts</td><td>Status, severity, budget, reward rule and payout changes are logged with who, when, old and new value; only QA leads, finance and admins read the log.</td></tr>
+</table>
+
+<h3>2.2 Non-functional requirements</h3>
+<ul>
+  <li>Java 21, Spring Boot 3, Maven (wrapper included). Runs with H2 in memory, no database setup.</li>
+  <li>Layered architecture: controllers contain no business rules; every rule is in a service and unit tested without a server or database.</li>
+  <li>Tokens are whole numbers (<code>long</code>), euro amounts are <code>BigDecimal</code>, every status is an enum.</li>
+  <li>At least 25 unit tests with JUnit 5 and Mockito, at least 70% line coverage on the service package (we have 290 unit tests and 94%).</li>
+  <li>Every error goes through one global handler, returns a consistent JSON body and never shows a stack trace.</li>
+</ul>
+
+<h3>2.3 Roles and permissions</h3>
+<p>The caller is identified by the <code>X-User-Id</code> request header, and every service checks the caller's role
+and ownership before it changes anything (403 otherwise). Section 6.7 explains why we chose this over a password login.</p>
+<table>
+  <tr><th style="width:13%">Role</th><th style="width:50%">Can do</th><th>Cannot do</th></tr>
+  <tr><td>Developer</td><td>Manage own games, builds, playtests, features, reward rule and sessions; buy tokens; open and close own playtests; record attendance; mark a verified bug FIXED</td><td>Change another developer's game; triage; pay rewards</td></tr>
+  <tr><td>Tester</td><td>Book and cancel sessions on their platform; submit bug and feedback reports; see own reports and confirmed bugs of others; cash out tokens</td><td>See other testers' unverified reports; triage; create games</td></tr>
+  <tr><td>QA lead</td><td>Triage reports, mark duplicates, correct severity, take and release the record lock; read the audit log</td><td>Approve or pay payouts</td></tr>
+  <tr><td>Finance</td><td>Create, approve and pay payouts; see token overviews and attendance; read the audit log</td><td>Triage or edit reports</td></tr>
+  <tr><td>Admin</td><td>List all user accounts; release any record lock; read the audit log</td><td>Act as another user</td></tr>
+</table>
+</section>
+</section>
+
+<!-- ============================================================ 3 -->
+<section>
+<h2>3. Use cases</h2>
+<figure>
+  <img src="diagrams/out/use-cases.svg" style="height:150mm">
+  <figcaption>Figure 1. Use-case diagram. Triaging and correcting severity always take the record lock (include);
+  marking a duplicate is a special kind of triage (extend). Opening, closing and paying all move tokens through the ledger.</figcaption>
+</figure>
+
+<h3>3.1 Main use cases</h3>
+<table>
+  <tr><th style="width:17%">Use case</th><th>Main flow and alternatives</th></tr>
+  <tr><td><b>Open playtest</b><br>Actor: developer</td><td>
+    <b>Pre:</b> the developer owns the game; the playtest is a DRAFT with at least one feature.<br>
+    <b>Flow:</b> the developer opens the playtest → the ledger debits the total feature cost from the developer's wallet, records a FUND_PLAYTEST transaction and the playtest becomes OPEN.<br>
+    <b>Alternatives:</b> not enough tokens → 422 <code>InsufficientTokensException</code>, the playtest stays a draft; no features or not a draft → 409; not the owner → 403.</td></tr>
+  <tr><td><b>Book session</b><br>Actor: tester</td><td>
+    <b>Pre:</b> the playtest is OPEN and the session has not started.<br>
+    <b>Flow:</b> the tester books → the session row is locked for update, capacity, platform and overlaps with the tester's other bookings are checked → a BOOKED booking is saved and a reminder is logged.<br>
+    <b>Alternatives:</b> overlap → 409 <code>SessionConflictException</code>; full → 409 <code>SessionFullException</code>; wrong platform → 409 <code>PlatformMismatchException</code>; not a tester → 403.</td></tr>
+  <tr><td><b>Triage report</b><br>Actor: QA lead</td><td>
+    <b>Pre:</b> the report exists and is not in a final status.<br>
+    <b>Flow:</b> the QA lead sends the next status → the service claims the record lock (or renews it) → the workflow checks the transition → the change and its audit entry are saved in the same transaction. A final status releases the lock.<br>
+    <b>Alternatives:</b> another QA lead holds an active lock → 409 <code>RecordLockedException</code> naming the holder and expiry; a transition the workflow does not allow → 409 <code>InvalidStatusTransitionException</code> listing the allowed next statuses; not a QA lead → 403.</td></tr>
+  <tr><td><b>Pay a reward</b><br>Actor: finance</td><td>
+    <b>Pre:</b> the bug is VERIFIED, FIXED or CLOSED, its playtest is OPEN, and it has no payout yet.<br>
+    <b>Flow:</b> finance creates a payout (amount from the playtest's reward rule and the bug's severity) → approves it → pays it: the ledger moves the tokens from the feature's pot to the tester's wallet and records a REWARD transaction. Approval and payment are audited.<br>
+    <b>Alternatives:</b> bug not confirmed or already paid → 409 <code>ReportNotEligibleException</code>; playtest not open → 409; the reward is more than the feature's pot has left after the payouts already waiting on it → 409 <code>FeatureBudgetExceededException</code>, so every payout that is created can also be paid; paying a payout that is not approved → 409.</td></tr>
+  <tr><td><b>Close playtest</b><br>Actor: developer</td><td>
+    <b>Flow:</b> the owner closes an open playtest → every feature's leftover tokens go back to the developer in one REFUND transaction.<br>
+    <b>Alternatives:</b> payouts still pending or approved → 409, because there would be nothing left to pay them from; already closed → 409.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================ 4 -->
+<section class="flow">
+<h2>4. Architecture and UML class diagrams</h2>
+<h3>4.1 Layers and packages</h3>
+<figure>
+  <img src="diagrams/out/layers.svg" style="width:100mm">
+  <figcaption>Figure 2. Packages of <code>com.playtestmanager</code>. Controllers only translate HTTP; every rule is in a service.</figcaption>
+</figure>
+<p>A request goes controller → service → repository. Controllers read the <code>X-User-Id</code> header, call one
+service method and map the result to a response DTO; entities never leave the API. Services are
+<code>@Transactional</code>, so a business rule, the data it changes, the lock and the audit entry commit or roll
+back together. <code>config</code> holds the sample data loader and the injected <code>Clock</code>.</p>
+
+<figure style="break-before: page">
+<h3 style="text-align:left; margin-top:0">4.2 Class diagram: games, playtests, sessions and tokens</h3>
+  <img src="diagrams/out/class-core.svg" style="height:200mm">
+  <figcaption>Figure 3. Core domain (areas A, B and D). Getters, ids and JPA constructors are left out.</figcaption>
+</figure>
+
+<h3>4.3 Class diagram: reports, payouts, lock and audit</h3>
+<figure>
+  <img src="diagrams/out/class-reports.svg" style="width:132mm">
+  <figcaption>Figure 4. Reports and triage (area C), payouts (area D), record lock and audit log (area E).
+  Playtest, TestFeature and User are the classes from Figure 3.</figcaption>
+</figure>
+
+<div class="two">
+<div>
+<h3>4.4 Report workflow</h3>
+<p>The whole transition table lives in <code>ReportStatus.nextStatuses()</code>. <code>Report.changeStatus</code> is
+the only way to change a status and asks <code>canMoveTo</code> first, so no service, test or sample data can skip
+the workflow. DUPLICATE, REJECTED and CLOSED are final. <code>ReportWorkflowTest</code> checks all 64 status pairs:
+the 8 allowed ones succeed and the 56 others throw and leave the status unchanged.</p>
+</div>
+<figure style="flex:0 0 36mm; margin-top: 0">
+  <img src="diagrams/out/report-workflow.svg" style="width:33mm">
+  <figcaption>Figure 5. Report statuses.</figcaption>
+</figure>
+</div>
+<h3>4.5 OOP concepts used</h3>
+<table>
+  <tr><th style="width:30%">Concept</th><th>Where</th></tr>
+  <tr><td>Encapsulation</td><td>Private fields; state changes only through methods that check rules (<code>Wallet.debit</code>, <code>Booking.cancel</code>, <code>TestFeature.payOut</code>); <code>AuditEntry</code> has no setters.</td></tr>
+  <tr><td>Inheritance, abstract class</td><td><code>Report</code> → <code>BugReport</code>, <code>FeedbackReport</code>; <code>PlaytestException</code> → 20 subclasses.</td></tr>
+  <tr><td>Interface, polymorphism</td><td><code>RewardRule</code> with <code>SeverityBountyRule</code> and <code>FlatRewardRule</code>; payouts call <code>rewardFor</code> without knowing which.</td></tr>
+  <tr><td>Enums with behaviour</td><td><code>ReportStatus</code> (workflow), <code>FeatureType</code> (price), plus Role, Platform, Severity and every other status.</td></tr>
+  <tr><td>Collections, generics, streams</td><td><code>Optional</code> from repositories, <code>List</code>/<code>Map</code> in overviews, <code>EnumSet</code> in the workflow.</td></tr>
+  <tr><td>Static factories</td><td><code>TokenTransaction.purchase / fundPlaytest / reward / refund / cashOut</code>: one per transaction type, so a transaction can't be half filled in.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================ 5 -->
+<section>
+<h2>5. ER diagram and database schema</h2>
+<figure>
+  <img src="diagrams/out/er-diagram.svg" style="width:100%">
+  <figcaption>Figure 6. ER diagram, taken from the schema Hibernate generates for H2 (13 tables). * = NOT NULL.</figcaption>
+</figure>
+
+<h3>5.1 Schema notes</h3>
+<table>
+  <tr><th style="width:22%">Table</th><th>Notes and constraints</th></tr>
+  <tr><td><code>app_user</code></td><td><code>username</code> and <code>email</code> unique. <code>role</code> and <code>platform</code> stored as enum names. Named <code>app_user</code> because <code>user</code> is reserved in H2.</td></tr>
+  <tr><td><code>build</code></td><td><code>unique (game_id, version)</code>: the database backs up the duplicate-version rule.</td></tr>
+  <tr><td><code>playtest</code></td><td>The reward rule is stored as its type plus its amounts; <code>Playtest.getRewardRule()</code> rebuilds the strategy object.</td></tr>
+  <tr><td><code>test_feature</code></td><td>The pot of one feature: <code>token_cost</code> (funded), <code>tokens_paid</code>, <code>tokens_refunded</code>. What is left is computed, not stored.</td></tr>
+  <tr><td><code>report</code></td><td>Single table for both report types (discriminator <code>report_type</code>). Bug-only and feedback-only columns are nullable. <code>duplicate_of_id</code> points at the original report.</td></tr>
+  <tr><td><code>payout</code></td><td><code>bug_report_id</code> unique: a bug can be paid at most once, even if two requests race.</td></tr>
+  <tr><td><code>token_transaction</code></td><td>The ledger. <code>from_user_id</code> / <code>to_user_id</code> are null for money that comes from or goes to the outside world; <code>euro_amount</code> is <code>NUMERIC(10,2)</code>.</td></tr>
+  <tr><td><code>wallet</code></td><td><code>user_id</code> unique; <code>version</code> is the optimistic-lock counter.</td></tr>
+  <tr><td><code>record_lock</code></td><td><code>report_id</code> unique: at most one lock row per report.</td></tr>
+  <tr><td><code>audit_entry</code></td><td>Points at its record by <code>(record_type, record_id)</code>, indexed, with no foreign key, so one table serves reports, playtests and payouts.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================ 6 -->
+<section class="flow">
+<h2>6. Design decisions</h2>
+
+<h3>6.1 Record lock: a RecordLock row, taken inside the transaction</h3>
+<p>We use the first approach from the brief: a <code>RecordLock</code> entity (report, holder, locked at, expires at),
+checked and created inside a <code>@Transactional</code> service method. The record being locked is a report under
+triage, the equivalent of the patient record in the brief.</p>
+<ul>
+  <li><b>The triage takes the lock itself.</b> <code>ReportService.changeStatus</code>, <code>markDuplicate</code> and
+  <code>changeSeverity</code> each call <code>RecordLockService.claim</code> first. The lock can't be forgotten: a QA
+  lead who never calls <code>POST /lock</code> still takes it with their first change. The explicit endpoint exists to
+  claim a report before the first change, for example while reading the steps to reproduce.</li>
+  <li><b>Two QA leads can't both get it.</b> Three things together: the existing lock row is read with
+  <code>SELECT … FOR UPDATE</code> (<code>@Lock(PESSIMISTIC_WRITE)</code>), so a second request waits for the first
+  to commit and then sees the new holder; if there is no row yet, the unique <code>report_id</code> makes the database
+  refuse the second insert, which the service turns into <code>RecordLockedException</code>; and the lock and the
+  change it protects are in one transaction, so a refused change also rolls back.
+  <code>RecordLockConcurrencyTest</code> starts two threads at the same moment and checks that exactly one wins.</li>
+  <li><b>Timeout without a scheduler.</b> An expired lock is not deleted; it simply stops being active
+  (<code>isActiveAt(now)</code>), and the next user takes the row over. No background job is needed, and the injected
+  <code>Clock</code> makes expiry testable.</li>
+  <li><b>15 minutes from the last action.</b> Each triage step renews the lock, so a QA lead working through a long
+  report does not lose it halfway; someone who walks away loses it 15 minutes later. A final status (DUPLICATE,
+  REJECTED, CLOSED) releases it. The holder or an admin can release it early.</li>
+  <li><b>Why not only <code>@Version</code>?</b> Optimistic locking would tell the second QA lead about the conflict
+  only when they save, after they have done the work. The brief's worksheet wants the second user told up front who
+  holds the record and until when, which needs a lock row.</li>
+  <li><b>Why not <code>synchronized</code>?</b> It only works inside one JVM. The database is shared by every
+  instance, so the database decides.</li>
+</ul>
+<figure>
+  <img src="diagrams/out/lock-sequence.svg" style="width:115mm">
+  <figcaption>Figure 7. Quinn takes the lock with her first triage step; Nadia is refused with 409 but can still read.</figcaption>
+</figure>
+
+<h3>6.2 Read-only policy: everyone can still read a locked report</h3>
+<p>The brief asks us to decide whether other users may view a record while it is locked. <b>We allow it.</b>
+<code>getReport</code>, <code>listReports</code> and the known-issues list never touch the lock, and
+<code>GET /api/reports/{id}/lock</code> tells anyone who holds it and until when. Reasons:</p>
+<ul>
+  <li>Reading can't break a triage: the lock protects against two conflicting changes, not against someone seeing the report.</li>
+  <li>The people who read a report under triage need it: the tester who wrote it, the developer fixing the bug,
+  a second QA lead checking whether a new report is a duplicate of it.</li>
+  <li>A reader sees the last committed state. Because each triage step is one transaction, there is never a
+  half-applied change to see.</li>
+</ul>
+<p>Locking only restricts writes. The normal visibility rules still apply: a tester only ever sees their own
+reports and the confirmed bugs of others.</p>
+
+<h3>6.3 Other concurrency rules</h3>
+<table>
+  <tr><th style="width:22%">Risk</th><th style="width:30%">Mechanism</th><th>Why this one</th></tr>
+  <tr><td>Two testers take the last place in a session</td><td>Session row loaded with <code>PESSIMISTIC_WRITE</code> inside <code>bookSession</code></td><td>The second waits, then sees the session as full and gets 409. A retry would not help the loser, so waiting is better than failing late.</td></tr>
+  <tr><td>Two payments change one wallet</td><td><code>@Version</code> on <code>Wallet</code> (optimistic)</td><td>Conflicts are rare and short; the second save fails with 409 "Someone else changed this at the same time" instead of silently overwriting.</td></tr>
+  <tr><td>A payout created while the playtest closes</td><td>Playtest row locked with <code>PESSIMISTIC_WRITE</code> by <code>closePlaytest</code> and, before the bug is read, by <code>createPayout</code></td><td>Closing refunds the pot; without the lock a payout could be promised from tokens that were just refunded. Whichever comes second sees the other's result.</td></tr>
+  <tr><td>One bug paid twice</td><td>Unique <code>payout.bug_report_id</code> plus a service check</td><td>The service gives a clear message; the constraint catches a race the check could miss.</td></tr>
+</table>
+
+<h3>6.4 Money: whole tokens, euros as BigDecimal, one ledger</h3>
+<ul>
+  <li>Tokens are <code>long</code>, so sums always add up exactly. Only the conversion to euros (1 token = €0.10)
+  uses <code>BigDecimal</code>, with scale 2 and <code>RoundingMode.UNNECESSARY</code>, so a rounding error would throw
+  instead of hiding.</li>
+  <li>Tokens only move through <code>TokenLedgerService</code>. Each move changes the wallets and the feature pot and
+  saves exactly one <code>TokenTransaction</code> in the same database transaction, so a balance always equals what came
+  in minus what went out. <code>TokenFlowIntegrationTest.sampleData_moneyAddsUp</code> checks this against the database.</li>
+  <li>Like the brief's estimate / invoice / payment / budget split, we keep separate numbers that must not be mixed: the
+  playtest budget (sum of feature prices), each feature's pot (funded, paid, left), the pending payouts, and the
+  wallet balances. <code>GET /api/playtests/{id}/token-overview</code> shows them per feature.</li>
+  <li>A feature's price is copied onto the feature when it is added, so a later price change does not change old playtests.</li>
+</ul>
+
+<h3>6.5 Strategy pattern for reward rules</h3>
+<p><code>RewardRule</code> is an interface with <code>rewardFor(Severity)</code>. <code>SeverityBountyRule</code> pays
+by severity (200 / 80 / 20 tokens by default), <code>FlatRewardRule</code> pays the same for every bug. Both validate
+their amounts in the constructor and throw <code>InvalidRewardRuleException</code> (400) for zero or negative values,
+the equivalent of the brief's misconfigured payment rule. <code>PayoutService</code> only calls
+<code>playtest.getRewardRule().rewardFor(severity)</code>, so a new rule is one new class and one enum value. The rule
+can only change while the playtest is a draft, so testers know what a bug is worth before they start.</p>
+
+<h3>6.6 Inheritance for reports: SINGLE_TABLE</h3>
+<p><code>Report</code> is abstract and holds what every report shares, including the workflow. <code>BugReport</code>
+adds feature, severity, steps, expected and actual result, and the duplicate link; <code>FeedbackReport</code> adds
+the ratings and comments. We store both in one table: "all reports of a playtest" is one query without joins, and
+there are only two subclasses. The price is that subclass columns must be nullable, which the constructors and
+request validation make up for. A new report type is a new subclass, without changing the others.</p>
+
+<h3>6.7 Access rules in the services, no password login</h3>
+<p>Every rule about who may do what is checked in the service layer and unit tested, which is where the brief wants
+it. The caller says who they are with <code>X-User-Id</code>. Spring Security with roles was an optional bonus; adding
+it in the last days would have changed every endpoint and every integration test of the other areas, and it would
+not have moved any access rule, because those are already in the services. The limitation is clear: the header is
+trusted, so this is not safe on a public network (section 9).</p>
+
+<h3>6.8 Audit log</h3>
+<p><code>AuditService.record</code> is called from the service method that makes the change, in the same transaction:
+if the change fails the entry is rolled back, and a change is never saved without its entry. Nothing is logged when
+the value stays the same. Old and new values are stored as readable text (<code>MINOR → MAJOR</code>,
+<code>0 → 800</code>, <code>SEVERITY_BOUNTY 200/80/20 → FLAT 50</code>), so one table covers every kind of change.
+Entries have no setters and no endpoint changes or deletes them.</p>
+<table>
+  <tr><th>Record</th><th>Field</th><th>Logged by</th></tr>
+  <tr><td>REPORT</td><td>status, severity</td><td><code>ReportService.changeStatus</code>, <code>markDuplicate</code>, <code>changeSeverity</code></td></tr>
+  <tr><td>PLAYTEST</td><td>budget, rewardRule</td><td><code>PlaytestService.addFeature</code>, <code>PayoutService.setRewardRule</code></td></tr>
+  <tr><td>PAYOUT</td><td>status</td><td><code>PayoutService.approvePayout</code>, <code>payPayout</code></td></tr>
+</table>
+
+<h3>6.9 Smaller decisions</h3>
+<ul>
+  <li><b>Time is injected.</b> Services take a <code>Clock</code> bean; tests pass <code>Clock.fixed(…)</code> to test
+  expiry, "before the start" and "after the start" without waiting.</li>
+  <li><b>Sessions that touch do not overlap.</b> A session covers <code>[start, start + duration)</code>, so 10:00–11:00
+  and 11:00–12:00 can both be booked. The rule is on the entity (<code>PlaytestSession.overlaps</code>), testable without Spring.</li>
+  <li><b>A no-show still counts towards capacity</b>, because the tester held the place until the session started.</li>
+  <li><b>The earliest report stays the original.</b> Marking a duplicate is refused if the chosen original is newer;
+  a chain of duplicates is followed to the first report. DUPLICATE and REJECTED are final, because CLOSED bugs are
+  paid and a closed duplicate would pay twice for one bug.</li>
+</ul>
+</section>
+
+<!-- ============================================================ 7 -->
+<section class="flow">
+<h2>7. Exception handling and validation</h2>
+<p>Every business error is a subclass of the abstract <code>PlaytestException</code> (which extends
+<code>RuntimeException</code>) and carries its own HTTP status. Services throw them; they never return
+<code>null</code> or a magic value. <code>GlobalExceptionHandler</code> (<code>@RestControllerAdvice</code>) turns every
+exception into the same JSON body:</p>
+<pre>{ "timestamp": "2026-12-11T10:31:02Z", "status": 409, "error": "Conflict",
+  "message": "Report 5 is being triaged by Quinn Larsen until 10:45",
+  "path": "/api/bug-reports/5/severity", "fieldErrors": null }</pre>
+<table>
+  <tr><th style="width:9%">Status</th><th>Exceptions</th></tr>
+  <tr><td>400</td><td><code>InvalidRewardRuleException</code>, <code>InvalidRewardException</code>, <code>InvalidDateRangeException</code>; Bean Validation failures (<code>fieldErrors</code> says which field is wrong); malformed JSON; missing <code>X-User-Id</code>; wrong type in a path variable</td></tr>
+  <tr><td>403</td><td><code>UnauthorizedActionException</code>: a user acts outside their role or on something they don't own</td></tr>
+  <tr><td>404</td><td><code>ResourceNotFoundException</code>; unknown endpoint</td></tr>
+  <tr><td>409</td><td><code>RecordLockedException</code>, <code>SessionConflictException</code>, <code>SessionFullException</code>, <code>PlatformMismatchException</code>, <code>InvalidBookingStateException</code>, <code>InvalidStatusTransitionException</code>, <code>InvalidDuplicateException</code>, <code>InvalidReportStateException</code>, <code>ReportNotEligibleException</code>, <code>InvalidPayoutStateException</code>, <code>FeatureBudgetExceededException</code>, <code>InvalidPlaytestStateException</code>, <code>PlaytestClosedException</code>, <code>DuplicateBuildVersionException</code>; optimistic-lock and unique-constraint conflicts</td></tr>
+  <tr><td>422</td><td><code>InsufficientTokensException</code>: the wallet cannot pay for the request</td></tr>
+  <tr><td>500</td><td>Anything unexpected: the full stack trace is logged with SLF4J <code>log.error</code>; the user only sees "An unexpected error occurred"</td></tr>
+</table>
+<ul>
+  <li>Request DTOs are Java records with Bean Validation annotations (<code>@NotBlank</code>, <code>@NotNull</code>,
+  <code>@Positive</code>, <code>@Min</code>/<code>@Max</code>, <code>@Size</code>, <code>@URL</code>) and
+  every controller uses <code>@Valid</code>. Examples: session length 15–480 minutes, capacity 1–100, ratings 1–5.</li>
+  <li>Entities check their own invariants as a last safety net: a wallet cannot go below 0, a feature cannot pay out
+  more than it has left, a booking can only leave BOOKED once.</li>
+  <li><code>server.error.include-stacktrace=never</code> and <code>include-message=never</code> make sure Spring's own
+  error page leaks nothing either. There are no empty catch blocks and no <code>printStackTrace()</code>; the only
+  catch in the services (<code>RecordLockService.claim</code>) turns a lost insert race into a clear 409.</li>
+</ul>
+
+<!-- ============================================================ 8 -->
+<section class="flow">
+<h2>8. Testing summary</h2>
+<p><code>./mvnw clean package</code> on a clean clone runs <b>305 tests, all passing</b>: 290 unit tests (JUnit 5,
+Mockito, no Spring context) and 15 integration tests (<code>@SpringBootTest</code> against H2 with the sample data;
+these are extra and don't count towards the 25). Tests follow Arrange / Act / Assert, are named after the behaviour
+(<code>payReward_rejectsMoreThanTheFeatureHasLeft</code>), and use <code>assertThrows</code> for every error case.</p>
+
+<div class="two">
+<div>
+<h3>8.1 Tests per class</h3>
+<table>
+  <tr><th>Test class</th><th class="num">Tests</th></tr>
+  <tr><td><code>ReportWorkflowTest</code> (model)</td><td class="num">85</td></tr>
+  <tr><td><code>ReportServiceTest</code></td><td class="num">38</td></tr>
+  <tr><td><code>PayoutServiceTest</code></td><td class="num">33</td></tr>
+  <tr><td><code>SessionServiceTest</code></td><td class="num">28</td></tr>
+  <tr><td><code>PlaytestServiceTest</code></td><td class="num">21</td></tr>
+  <tr><td><code>TokenLedgerServiceTest</code></td><td class="num">17</td></tr>
+  <tr><td><code>RecordLockServiceTest</code></td><td class="num">13</td></tr>
+  <tr><td><code>GameServiceTest</code></td><td class="num">10</td></tr>
+  <tr><td><code>RewardRuleTest</code> (model)</td><td class="num">10</td></tr>
+  <tr><td><code>PlaytestSessionTest</code> (model)</td><td class="num">8</td></tr>
+  <tr><td><code>RequestValidationTest</code> (dto)</td><td class="num">7</td></tr>
+  <tr><td><code>AuditServiceTest</code>, <code>TokenModelTest</code></td><td class="num">5 + 5</td></tr>
+  <tr><td><code>UserServiceTest</code>, <code>RecordLockTest</code></td><td class="num">4 + 4</td></tr>
+  <tr><td><code>GlobalExceptionHandlerTest</code></td><td class="num">2</td></tr>
+  <tr><td><b>Unit tests</b></td><td class="num"><b>290</b></td></tr>
+  <tr><td>Integration: <code>RecordLock</code> (4), <code>ReportTriage</code> (4), <code>TokenFlow</code> (3), <code>SessionBooking</code> (2), <code>RecordLockConcurrency</code> (1), app context (1)</td><td class="num">15</td></tr>
+  <tr><td><b>Total</b></td><td class="num"><b>305</b></td></tr>
+</table>
+</div>
+<div>
+<h3>8.2 Coverage (JaCoCo)</h3>
+<table>
+  <tr><th>Package</th><th class="num">Lines</th><th class="num">Branches</th></tr>
+  <tr><td><b>service</b></td><td class="num"><b>94.1%</b> (578/614)</td><td class="num">94.7%</td></tr>
+  <tr><td>model</td><td class="num">97.9%</td><td class="num">86.4%</td></tr>
+  <tr><td>config</td><td class="num">99.0%</td><td class="num">83.3%</td></tr>
+  <tr><td>dto</td><td class="num">93.9%</td><td class="num">92.9%</td></tr>
+  <tr><td>exception</td><td class="num">81.7%</td><td class="num">75.0%</td></tr>
+  <tr><td>controller</td><td class="num">32.5%</td><td class="num">–</td></tr>
+  <tr><td><b>All</b></td><td class="num"><b>91.5%</b></td><td class="num">90.4%</td></tr>
+</table>
+<p>The target was 70% on the service package. Controllers are low on purpose: they hold no rules and are tried
+through Swagger and curl rather than unit tested. The HTML report is written to
+<code>target/site/jacoco/index.html</code> by <code>./mvnw test</code>.</p>
+<h3>8.3 Do the tests fail when the code is wrong?</h3>
+<p>For each area we broke one rule on purpose and checked that tests went red, then changed it back:</p>
+<ul>
+  <li>Booking overlap counts touching sessions → 2 failures.</li>
+  <li>Playtest date rule removed → 2 failures.</li>
+  <li>DUPLICATE and REJECTED allowed to move to CLOSED → 5 failures.</li>
+  <li>Lock never active (<code>isActiveAt</code> always false) → 8 failures.</li>
+</ul>
+</div>
+</div>
+
+<h3>8.4 The brief's required test areas</h3>
+<table>
+  <tr><th style="width:20%">Area</th><th style="width:40%">Normal case</th><th>Edge or error case</th></tr>
+  <tr><td>Cost and budget</td><td><code>addFeature_costComesFromFeatureTypeAndAddsUp</code>, <code>openPlaytest_paysForFeaturesAndOpens</code>, <code>closePlaytest_openPlaytestRefundsLeftoverTokens</code>, <code>getTokenOverview_addsUpPaidPendingAndLeftPerFeature</code></td><td><code>openPlaytest_staysDraftWhenDeveloperCannotPay</code>, <code>payReward_rejectsMoreThanTheFeatureHasLeft</code>, <code>payReward_allowsPayingExactlyWhatIsLeft</code>, <code>wallet_cannotGoBelowZero</code></td></tr>
+  <tr><td>Payment rules</td><td><code>severityBounty_paysPerSeverity</code>, <code>flatReward_paysTheSameForEverySeverity</code>, <code>createPayout_verifiedBugGetsBountyForItsSeverity</code></td><td><code>createPayout_rejectsBugThatIsNotConfirmed</code>, <code>createPayout_rejectsBugThatAlreadyHasAPayout</code>, <code>createPayout_rejectsRewardBiggerThanWhatIsLeftAfterWaitingPayouts</code>, <code>severityBounty_rejectsZeroAmount</code>, <code>setRewardRule_rejectsOpenPlaytest</code></td></tr>
+  <tr><td>Conflict detection</td><td>Booking a free session; a touching session is allowed (<code>overlaps_falseForSessionsThatTouch</code>)</td><td>Overlapping booking, same session twice, full session, wrong platform (all 409)</td></tr>
+  <tr><td>Record locking</td><td>Free lock is taken; holder renews; expired lock is taken over; holder releases</td><td>Second QA lead refused; lost insert race is a 409; lock not shown after expiry; <code>RecordLockConcurrencyTest</code></td></tr>
+  <tr><td>Role-based access</td><td><code>updateGame_ownerCanChangeDetails</code>; finance and developer see all reports</td><td><code>updateGame_rejectsDeveloperWhoDoesNotOwnGame</code>, <code>payReward_rejectsUserWhoIsNotFinance</code>, <code>getReport_testerCannotSeeUnverifiedReportOfAnotherTester</code></td></tr>
+  <tr><td>Validation and exceptions</td><td><code>playtestRequest_validRequestHasNoErrors</code>, <code>handlePlaytestException_usesStatusAndMessageFromException</code></td><td><code>gameRequest_rejectsBlankTitle</code>, <code>tokenAmountRequest_rejectsZeroNegativeAndTooMany</code>, <code>handleUnexpected_hidesInternalDetailsFromUser</code></td></tr>
+</table>
+<p>The integration tests cover what mocks can't: the real repository queries (capacity count, attendance per playtest),
+the full token flow from opening a playtest to cashing out with every balance matching its transactions, a bug going
+from submitted to paid, and two QA leads competing for one lock in separate committed transactions.</p>
+</section>
+
+<!-- ============================================================ 9 -->
+<section class="flow">
+<h2>9. Known limitations</h2>
+<ul>
+  <li><b>No authentication.</b> The <code>X-User-Id</code> header is trusted. Access rules are enforced, but anyone who
+  can reach the API can claim any id. Adding Spring Security would replace the header with the logged-in user without
+  changing the services.</li>
+  <li><b>No graphical UI.</b> The interface is the REST API with Swagger UI; the brief allows this.</li>
+  <li><b>Data resets on restart.</b> H2 runs in memory by design so the JAR needs no setup; a file-based H2 or MySQL
+  would only need a different datasource URL.</li>
+  <li><b>Audit entries have no foreign key</b> to the record they describe, so the database can't check that
+  <code>record_id</code> exists. In exchange one table covers every record type, and entries survive if a record is removed.</li>
+  <li><b>Payout statuses are not audited at creation</b>, only on approval and payment, which are the steps that commit money.</li>
+</ul>
+</section>
+
+</body>
+</html>
