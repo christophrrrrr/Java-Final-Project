@@ -227,7 +227,7 @@ class PlaytestServiceTest {
     void closePlaytest_openPlaytestRefundsLeftoverTokens() {
         Playtest playtest = TestData.openPlaytest(30L, build);
         when(userService.requireUser(1L)).thenReturn(developer);
-        when(playtestRepository.findById(30L)).thenReturn(Optional.of(playtest));
+        when(playtestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(playtest));
 
         PlaytestResponse response = playtestService.closePlaytest(1L, 30L);
 
@@ -240,7 +240,7 @@ class PlaytestServiceTest {
         // Arrange: one payout is still PENDING or APPROVED
         Playtest playtest = TestData.openPlaytest(30L, build);
         when(userService.requireUser(1L)).thenReturn(developer);
-        when(playtestRepository.findById(30L)).thenReturn(Optional.of(playtest));
+        when(playtestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(playtest));
         when(payoutRepository.countByFeaturePlaytestIdAndStatusNot(30L, PayoutStatus.PAID)).thenReturn(1L);
 
         // Act + Assert
@@ -254,7 +254,7 @@ class PlaytestServiceTest {
     @Test
     void closePlaytest_draftClosesWithoutRefund() {
         when(userService.requireUser(1L)).thenReturn(developer);
-        when(playtestRepository.findById(30L)).thenReturn(Optional.of(TestData.draftPlaytest(30L, build)));
+        when(playtestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(TestData.draftPlaytest(30L, build)));
 
         PlaytestResponse response = playtestService.closePlaytest(1L, 30L);
 
@@ -265,7 +265,7 @@ class PlaytestServiceTest {
     @Test
     void closePlaytest_rejectsPlaytestThatIsAlreadyClosed() {
         when(userService.requireUser(1L)).thenReturn(developer);
-        when(playtestRepository.findById(30L)).thenReturn(Optional.of(TestData.closedPlaytest(30L, build)));
+        when(playtestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(TestData.closedPlaytest(30L, build)));
 
         assertThrows(PlaytestClosedException.class, () -> playtestService.closePlaytest(1L, 30L));
         verify(tokenLedgerService, never()).refundPlaytest(any());
@@ -275,7 +275,7 @@ class PlaytestServiceTest {
     void closePlaytest_rejectsDeveloperWhoDoesNotOwnGame() {
         Playtest playtest = TestData.openPlaytest(30L, build);
         when(userService.requireUser(2L)).thenReturn(otherDeveloper);
-        when(playtestRepository.findById(30L)).thenReturn(Optional.of(playtest));
+        when(playtestRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(playtest));
 
         assertThrows(UnauthorizedActionException.class, () -> playtestService.closePlaytest(2L, 30L));
         assertThat(playtest.isOpen()).isTrue();
