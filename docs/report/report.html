@@ -70,6 +70,7 @@
       <li>Exception handling and validation</li>
       <li>Testing summary</li>
       <li>Known limitations</li>
+      <li>Team contributions</li>
     </ol>
   </div>
 </div>
@@ -478,6 +479,20 @@ from submitted to paid, and two QA leads competing for one lock in separate comm
   <code>record_id</code> exists. In exchange, one table covers every record type, and entries survive if a record is removed.</li>
   <li><b>Payout statuses are audited on approval and payment</b>, the two steps that commit money, but not when a payout is created.</li>
 </ul>
+</section>
+
+<!-- ============================================================ 10 -->
+<section class="flow">
+<h2>10. Team contributions</h2>
+<p>The work was split into five areas, each with its own GitHub issue. Every area is merged into <code>main</code>.</p>
+<table>
+  <tr><th style="width:22%">Member</th><th style="width:10%">Area</th><th>What they did</th><th style="width:12%">Issue</th></tr>
+  <tr><td>Christoph Rintz</td><td>A</td><td>Games, builds, playtests and the sample data loaded at startup</td><td>#1</td></tr>
+  <tr><td>Kiril Petrovski</td><td>B</td><td>Sessions and bookings, including the overlap, capacity and platform checks</td><td>#2</td></tr>
+  <tr><td>Will Kaspersen</td><td>C</td><td>Reports and the triage workflow (report inheritance, status transitions, duplicates)</td><td>#3</td></tr>
+  <tr><td>Declan van Dam</td><td>D</td><td>Tokens, reward rules (Strategy pattern) and payouts</td><td>#4</td></tr>
+  <tr><td>Will Kaspersen (built), Elshan Ragimov (presents)</td><td>E</td><td>Users and access rules, the record lock and the audit log</td><td>#5</td></tr>
+</table>
 </section>
 
 </body>
