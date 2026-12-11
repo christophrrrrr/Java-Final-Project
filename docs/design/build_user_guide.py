@@ -55,22 +55,22 @@ of a user with that role.</p>
 <ul>
 <li><b>Swagger UI</b> (easiest): open <code>http://localhost:8080/swagger-ui.html</code>, open an endpoint, click
 <i>Try it out</i>, and type the user id in the <code>X-User-Id</code> field.</li>
-<li><b>curl</b> or Postman: add the header, for example
+<li><b>curl</b> or Postman: add the header. For example,
 <code>curl localhost:8080/api/users/me -H "X-User-Id: 5"</code> returns Quinn Larsen, QA lead.</li>
 </ul>
 <p>Lists that anyone may see (games, builds, playtests, sessions, feature prices, reward rules, known issues) work
 without the header. Everything that changes data, and everything personal (wallet, own bookings, reports, audit log),
 needs it.</p>
 <table>
-<tr><th>Answer</th><th>Means</th></tr>
+<tr><th>Status</th><th>Means</th></tr>
 <tr><td>400</td><td>The <code>X-User-Id</code> header is missing, or the request body is not valid (the message says which field)</td></tr>
 <tr><td>403</td><td>The user's role may not do this, for example a tester creating a game</td></tr>
 <tr><td>404</td><td>The user id, or the game, report, session and so on, does not exist</td></tr>
 <tr><td>409</td><td>A business rule says no: a full session, a wrong status step, a record locked by another QA lead, not enough tokens</td></tr>
 </table>
-<p class="note">Why a header and not a login: the header is the one place the system learns who is calling. Adding
-Spring Security later only changes where that id comes from (a login session instead of a header); the role checks in
-the services stay the same. The area E notes in <code>docs/report/</code> explain this choice.</p>
+<p class="note">Why a header and not a login: the header is the only way the system learns who is calling. Adding
+Spring Security later would only change where that id comes from (a login session instead of a header); the role checks in
+the services would stay the same. The area E notes in <code>docs/report/</code> explain this choice.</p>
 """
 
 USER_GUIDE = f"""
@@ -80,8 +80,8 @@ USER_GUIDE = f"""
 <h2>1. What the system does</h2>
 <p>Game developers get their games playtested. A developer pays tokens for a playtest, and every feature they want
 tested has its own price. Testers book a session, play the game and report bugs and feedback. A QA lead triages the
-reports, and finance pays testers tokens for every confirmed bug. 1 token = 0.10 EUR, all money is simulated.
-The system is a REST API; how to start it is in <code>group9_RunningInstructions.pdf</code>
+reports, and finance pays testers tokens for every confirmed bug. All money is simulated: 1 token is worth 0.10 EUR.
+The system is a REST API. How to start it is in <code>group9_RunningInstructions.pdf</code>
 (short version: <code>java -jar {JAR}</code>, then open <code>http://localhost:8080/swagger-ui.html</code>).</p>
 {LOGIN}
 <h2>3. Sample users</h2>
@@ -104,20 +104,20 @@ The system is a REST API; how to start it is in <code>group9_RunningInstructions
 <tr><td>Buy tokens, see wallet and transactions</td><td><code>POST /api/wallet/purchases</code>, <code>GET /api/wallet</code>, <code>/wallet/transactions</code></td></tr>
 </table>
 <p><b>Cannot:</b> change another developer's game or playtest, triage reports, approve payouts.<br>
-<b>Try:</b> as Alex, open the boss fight draft (playtest 2): it costs 800 tokens and his wallet drops from 2000 to 1200.</p>
+<b>Try:</b> as Alex, open the boss fight draft (playtest 2). It costs 800 tokens, and his wallet drops from 2000 to 1200.</p>
 
 <h3>Tester (Tina = 3, Leo = 4, Mia = 8)</h3>
 <table>
 <tr><th>Task</th><th>Endpoint</th></tr>
 <tr><td>See sessions, book a place, see your bookings, cancel before the start</td><td><code>GET /api/playtests/{{id}}/sessions</code>, <code>POST /api/sessions/{{id}}/bookings</code>, <code>GET /api/bookings</code>, <code>POST /api/bookings/{{id}}/cancel</code></td></tr>
 <tr><td>Submit a bug report (feature, title, severity, steps, expected, actual)</td><td><code>POST /api/playtests/{{id}}/bug-reports</code></td></tr>
-<tr><td>Submit feedback (fun and difficulty 1-5, comments)</td><td><code>POST /api/playtests/{{id}}/feedback-reports</code></td></tr>
+<tr><td>Submit feedback (fun and difficulty 1 to 5, comments)</td><td><code>POST /api/playtests/{{id}}/feedback-reports</code></td></tr>
 <tr><td>See your own reports and the confirmed bugs of others</td><td><code>GET /api/playtests/{{id}}/reports</code>, <code>GET /api/builds/{{id}}/known-issues</code></td></tr>
 <tr><td>See your tokens, cash them out for euros</td><td><code>GET /api/wallet</code>, <code>POST /api/wallet/cash-outs</code></td></tr>
 </table>
 <p><b>Cannot:</b> see other testers' unconfirmed reports, change a report's status, book an overlapping or full session,
 or book a session for another platform.<br>
-<b>Try:</b> Tina books session 2 (it touches her 10:00 session, which is allowed); then Leo (Android) and Mia (session
+<b>Try:</b> Tina books session 2, which touches her 10:00 session and is allowed. Then Leo (Android) and Mia (session
 now full) are both refused with 409.</p>
 
 <h3>QA lead (Quinn = 5, Nadia = 9)</h3>
@@ -136,20 +136,20 @@ now full) are both refused with 409.</p>
 <p>Any triage step takes a <b>record lock</b> on the report for 15 minutes. While Quinn holds it, Nadia's changes are
 refused with 409, but she can still read the report.<br>
 <b>Cannot:</b> create or approve payouts, change games or playtests.<br>
-<b>Try:</b> as Quinn move report 5 to IN_TRIAGE, then as Nadia change its severity: 409, "being triaged by Quinn Larsen".</p>
+<b>Try:</b> as Quinn, move report 5 to IN_TRIAGE, then as Nadia change its severity. The answer is 409, "being triaged by Quinn Larsen".</p>
 
 <h3>Finance (Fiona = 6)</h3>
 <table>
 <tr><th>Task</th><th>Endpoint</th></tr>
 <tr><td>Create a payout for a VERIFIED (or FIXED, CLOSED) bug</td><td><code>POST /api/bug-reports/{{id}}/payout</code></td></tr>
 <tr><td>Approve it, then pay it (PENDING -> APPROVED -> PAID)</td><td><code>POST /api/payouts/{{id}}/approve</code>, <code>/pay</code></td></tr>
-<tr><td>A playtest's payouts; funded, paid, pending and left per feature</td><td><code>GET /api/playtests/{{id}}/payouts</code>, <code>/token-overview</code></td></tr>
+<tr><td>See a playtest's payouts, and the tokens funded, paid, pending and left per feature</td><td><code>GET /api/playtests/{{id}}/payouts</code>, <code>/token-overview</code></td></tr>
 <tr><td>Attendance per tester, audit log</td><td><code>GET /api/playtests/{{id}}/attendance</code>, <code>GET /api/audit-log</code></td></tr>
 </table>
 <p>A bug is paid at most once, from the pot of the feature it was found in, and never more than the pot has left.
 Duplicates and rejected reports get nothing.<br>
 <b>Cannot:</b> triage or edit reports, buy tokens.<br>
-<b>Try:</b> approve and pay payout 3 (Leo's typo, 20 tokens); then a payout for bug 3 is refused with 409 (duplicate).</p>
+<b>Try:</b> approve and pay payout 3 (Leo's typo, 20 tokens). A payout for bug 3 is then refused with 409, because it is a duplicate.</p>
 
 <h3>Admin (Adam = 7)</h3>
 <table>
@@ -163,13 +163,14 @@ Every role can see its own account with <code>GET /api/users/me</code>.</p>
 
 <h2>5. Sample data to try</h2>
 <ul>
-<li><b>Lantern Keeper</b> (Alex, Windows): playtest 1 is OPEN with three features (1000 tokens), sessions 1 (tomorrow
-10:00-11:00, Tina booked) and 2 (11:00-12:00, one place). Playtest 2 is a DRAFT boss fight, not paid yet.</li>
+<li><b>Lantern Keeper</b> (Alex, Windows): playtest 1 is OPEN with three features (1000 tokens). Session 1 is tomorrow
+from 10:00 to 11:00 and Tina has booked it; session 2 runs from 11:00 to 12:00 and has one place. Playtest 2 is a
+DRAFT boss fight that has not been paid for yet.</li>
 <li><b>Orbit Rush</b> (Sam, Android): playtest 3 is OPEN. Bug reports 1, 2 and 4 are VERIFIED, 3 is a duplicate of 2,
-5 is still NEW, 6 is Leo's feedback. Bugs 1 and 2 are paid (Tina 200, Leo 80), payout 3 (20) waits for finance.
-Session 3 was yesterday (Leo attended), session 4 is in two days.</li>
+5 is still NEW, and 6 is Leo's feedback. Bugs 1 and 2 are paid (Tina 200, Leo 80), and payout 3 (20) waits for
+finance. Session 3 was yesterday (Leo attended); session 4 is in two days.</li>
 </ul>
-<p>Every endpoint, with its fields and example values, is listed in Swagger UI.</p>
+<p>Swagger UI lists every endpoint with its fields and example values.</p>
 """
 
 RUNNING = f"""
@@ -179,19 +180,19 @@ RUNNING = f"""
 <h2>1. What you need</h2>
 <ul>
 <li><b>Java 21</b> (for example Eclipse Temurin 21). Check with <code>java -version</code>.</li>
-<li>Nothing else. No database to install, no Maven needed to run the JAR.</li>
+<li>Nothing else: there is no database to install, and you don't need Maven to run the JAR.</li>
 </ul>
 
 <h2>2. Start the application</h2>
 <pre>java -jar {JAR}</pre>
 <p>Run this in the folder that holds the JAR. Wait for the log line <code>Sample data loaded: 9 users, ...</code>
-(about 5 seconds); requests sent before it may answer "User 1 not found".</p>
-<p>If port 8080 is taken: <code>java -jar {JAR} --server.port=9090</code> and use 9090 in the addresses below.</p>
+(about 5 seconds). Requests sent before it may answer "User 1 not found".</p>
+<p>If port 8080 is taken, run <code>java -jar {JAR} --server.port=9090</code> and use 9090 in the addresses below.</p>
 
 <h2>3. Where to open it</h2>
 <table>
 <tr><th>What</th><th>Address</th></tr>
-<tr><td>Swagger UI (start here: every endpoint, Try it out)</td><td><code>http://localhost:8080/swagger-ui.html</code></td></tr>
+<tr><td>Swagger UI (start here: every endpoint, each with Try it out)</td><td><code>http://localhost:8080/swagger-ui.html</code></td></tr>
 <tr><td>REST API</td><td><code>http://localhost:8080/api/...</code> (port 8080; the root address itself has no page)</td></tr>
 <tr><td>H2 database console</td><td><code>http://localhost:8080/h2-console</code>, JDBC URL <code>jdbc:h2:mem:playtestdb</code>, user <code>sa</code>, no password</td></tr>
 </table>
@@ -228,7 +229,7 @@ curl localhost:8080/api/playtests/3/token-overview
 # Admin Adam: all users and the audit log of report 5
 curl localhost:8080/api/users -H "X-User-Id: 7"
 curl "localhost:8080/api/audit-log?recordType=REPORT&amp;recordId=5" -H "X-User-Id: 7"</pre>
-<p class="note">On Windows PowerShell use <code>curl.exe</code> instead of <code>curl</code>, or use Swagger UI.</p>
+<p class="note">On Windows PowerShell, use <code>curl.exe</code> instead of <code>curl</code>, or use Swagger UI.</p>
 
 <h2>7. Build from source (optional)</h2>
 <pre>./mvnw clean package        # Windows: mvnw.cmd clean package
