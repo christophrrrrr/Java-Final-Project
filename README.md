@@ -10,12 +10,14 @@ game dev. All money is simulated.
 - [`docs/Proposal.pdf`](docs/Proposal.pdf): the formal project proposal, following the six points in the guide
 - [`docs/M1-Design.pdf`](docs/M1-Design.pdf): requirements, use cases, class diagram, token flow, ER diagram (M1).
   The diagram sources are in [`docs/design/`](docs/design/) (PlantUML), together with the scripts that build both PDFs.
+- [`docs/report/`](docs/report/): notes per area (B, C, E) that feed the final report
 - [`docs/brief/`](docs/brief/): the course brief and grading rubric
+
+The final report and the user guide also live in [`docs/`](docs/).
 
 ## Team and areas
 
-Every area has a GitHub issue with its task list. The owners for B to E are a first guess, swap in the group chat if
-you want a different area, then assign yourself to its issue.
+Every area has a GitHub issue with its task list. All five areas are merged into `main`.
 
 | Area | What | Issue | Owner |
 | --- | --- | --- | --- |
@@ -52,7 +54,8 @@ Once it's running:
 ## Trying the API
 
 There's no password login: every request that changes something says who is calling with an `X-User-Id`
-header, and the services check what that user's role allows (403 otherwise). See the area E notes for why. The
+header, and the services check what that user's role allows (403 otherwise). See the
+[area E notes](docs/report/area-e-users-lock-audit.md) for why. The
 sample data loaded at startup has these users (all invented, emails are `<username>@example.com`):
 
 | Id | User | Role |
@@ -225,8 +228,9 @@ src/main/java/com/playtestmanager/
   config/       sample data loader, clock
 ```
 
-The classes in `model/` are empty stubs that name the parts of the system. Each owner fills in the
-fields, the JPA mapping and the relationships for their part.
+`model/` holds the JPA entities for every area: games, builds and playtests (A), sessions and bookings (B),
+reports with `BugReport` and `FeedbackReport` as subclasses (C), wallets, token transactions, reward rules and
+payouts (D), and users, record locks and audit entries (E), plus their enums.
 
 ## How we work
 
