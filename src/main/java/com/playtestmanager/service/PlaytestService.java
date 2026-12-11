@@ -135,7 +135,8 @@ public class PlaytestService {
     /** DRAFT or OPEN -> CLOSED. An open playtest refunds what was not paid out; a draft has nothing to refund. */
     public PlaytestResponse closePlaytest(Long userId, Long playtestId) {
         User user = userService.requireUser(userId);
-        Playtest playtest = requirePlaytest(playtestId);
+        Playtest playtest = playtestRepository.findByIdForUpdate(playtestId)
+                .orElseThrow(() -> new ResourceNotFoundException("Playtest", playtestId));
         if (playtest.isClosed()) {
             throw new PlaytestClosedException(playtestId);
         }
@@ -150,6 +151,14 @@ public class PlaytestService {
         }
         playtest.close();
         return PlaytestResponse.from(playtest);
+    }
+
+    /**
+     * For PayoutService: locks the playtest of a report until the transaction ends, the same lock that
+     * closePlaytest takes. Call it before the report is loaded, so the playtest is read after the lock.
+     */
+    public void lockPlaytestOfReport(Long reportId) {
+        playtestRepository.findByReportIdForUpdate(reportId);
     }
 
     /** For other areas: the playtest, or ResourceNotFoundException. */

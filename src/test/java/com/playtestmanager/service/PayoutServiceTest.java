@@ -30,6 +30,7 @@ import com.playtestmanager.repository.PayoutRepository;
 import com.playtestmanager.repository.TestFeatureRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -48,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -193,6 +195,23 @@ class PayoutServiceTest {
         assertThat(response.featureId()).isEqualTo(40L);
     }
 
+    @Test
+    void createPayout_locksThePlaytestBeforeReadingTheBug() {
+        // Arrange
+        BugReport bug = bug(50L, Severity.MAJOR, ReportStatus.VERIFIED);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.save(any(Payout.class))).thenAnswer(call -> call.getArgument(0));
+
+        // Act
+        service.createPayout(6L, 50L);
+
+        // Assert: the lock comes first, so a playtest that is being closed is seen as closed
+        InOrder order = inOrder(playtestService, bugReportRepository);
+        order.verify(playtestService).lockPlaytestOfReport(50L);
+        order.verify(bugReportRepository).findById(50L);
+    }
+
     @ParameterizedTest
     @EnumSource(value = ReportStatus.class, names = {"FIXED", "CLOSED"})
     void createPayout_fixedOrClosedBugIsAlsoPaid(ReportStatus status) {
@@ -235,6 +254,48 @@ class PayoutServiceTest {
 
         assertThrows(ReportNotEligibleException.class, () -> service.createPayout(6L, 50L));
         verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void createPayout_rejectsBugOfAClosedPlaytest() {
+        // Arrange: the pot was already refunded, so this payout could never be paid
+        Playtest closed = TestData.closedPlaytest(30L, build);
+        TestFeature feature = TestData.feature(40L, closed, FeatureType.BOSS_FIGHT);
+        BugReport bug = TestData.bugReport(50L, feature, tester, Severity.MAJOR, ReportStatus.VERIFIED);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+
+        // Act + Assert
+        assertThrows(InvalidPlaytestStateException.class, () -> service.createPayout(6L, 50L));
+        verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void createPayout_rejectsRewardBiggerThanWhatIsLeftAfterWaitingPayouts() {
+        // Arrange: the boss fight pot has 800; 700 is already promised to a waiting payout
+        BugReport bug = bug(50L, Severity.CRITICAL, ReportStatus.VERIFIED);
+        Payout waiting = new Payout(bug(51L, Severity.CRITICAL, ReportStatus.VERIFIED), 700, TestData.NOW);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.findByFeatureIdAndStatusNot(40L, PayoutStatus.PAID)).thenReturn(List.of(waiting));
+
+        // Act + Assert: a critical bounty of 200 does not fit in the 100 that is left
+        FeatureBudgetExceededException ex = assertThrows(FeatureBudgetExceededException.class,
+                () -> service.createPayout(6L, 50L));
+        assertThat(ex.getMessage()).contains("200").contains("100");
+        verify(payoutRepository, never()).save(any());
+    }
+
+    @Test
+    void createPayout_allowsRewardThatExactlyFillsTheRestOfThePot() {
+        BugReport bug = bug(50L, Severity.CRITICAL, ReportStatus.VERIFIED);
+        Payout waiting = new Payout(bug(51L, Severity.CRITICAL, ReportStatus.VERIFIED), 600, TestData.NOW);
+        when(userService.requireUser(6L)).thenReturn(finance);
+        when(bugReportRepository.findById(50L)).thenReturn(Optional.of(bug));
+        when(payoutRepository.findByFeatureIdAndStatusNot(40L, PayoutStatus.PAID)).thenReturn(List.of(waiting));
+        when(payoutRepository.save(any(Payout.class))).thenAnswer(call -> call.getArgument(0));
+
+        assertThat(service.createPayout(6L, 50L).tokens()).isEqualTo(200);
     }
 
     @Test

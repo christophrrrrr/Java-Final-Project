@@ -109,6 +109,10 @@ The developer who owns the game can change the rule while the playtest is still 
 Only VERIFIED bug reports are paid (and the ones after it: FIXED and CLOSED). Duplicates and rejected reports get nothing, and every bug is paid
 at most once. Finance moves each payout through PENDING -> APPROVED -> PAID. Paying takes the tokens out of the pot
 of the feature the bug was found in, and never more than that pot has left.
+A payout can only be created while the playtest is open, and only if it fits in the pot next to the payouts that are
+still waiting, so every payout that is created can also be paid (and the playtest can always be closed afterwards).
+Creating a payout and closing the playtest both lock the playtest row in the database, so when they happen at the
+same moment they run one after the other and these checks still hold.
 
 | What | Endpoint |
 | --- | --- |
@@ -256,3 +260,4 @@ fields, the JPA mapping and the relationships for their part.
 | Area C: `Report` workflow (`ReportStatus.nextStatuses`), `BugReport` details and duplicates, `FeedbackReport`, `ReportService`, `ReportController`, report DTOs and exceptions, FIXED counted as confirmed for payouts, sample reports triaged through the service | Claude | Bug and feedback reports with the triage workflow, the earliest-report-stays-original duplicate rule and the known-issues list from issue #3, built on the minimal `Report`/`BugReport` from area D | | `ReportWorkflowTest` (all 64 status pairs), `ReportServiceTest` (29), `ReportTriageIntegrationTest` (4) against H2 with the sample data. Let DUPLICATE and REJECTED move to CLOSED on purpose: 5 tests failed. Every endpoint tried with curl |
 | `PlaytestService.closePlaytest`: no closing while payouts wait | Claude | Follow-up from the review of #9 | | `closePlaytest_rejectsWhilePayoutsAreWaiting`, `TokenFlowIntegrationTest` (sample beta with a pending payout) |
 | Area E: `RecordLock`, `AuditEntry`, `RecordLockService`, `AuditService`, `UserService`/`UserController`, `AuditController`, email on `User`, lock and audit hooks in `ReportService`, `PlaytestService` and `PayoutService` | Claude | The record lock and audit log from issue #5, hooked into the triage, budget, reward rule and payout methods, plus user accounts. Built for Will | | `RecordLockServiceTest` (13), `AuditServiceTest` (5), `UserServiceTest` (4), `RecordLockTest` (4), 13 new tests in the Report (9), Payout (3) and Playtest (1) service tests, `RecordLockIntegrationTest` (4) and `RecordLockConcurrencyTest` (two QA leads lock at the same moment, one wins). Broke the expiry rule on purpose (a lock is never active): 8 tests failed. Every endpoint tried with curl |
+| `PayoutService.createPayout`: only for open playtests, and waiting payouts count against the feature's pot | Claude | Follow-up from the reviews of #11 and #12: a payout that can never be paid would keep the playtest from closing | | `createPayout_rejectsBugOfAClosedPlaytest`, `createPayout_rejectsRewardBiggerThanWhatIsLeftAfterWaitingPayouts`, `createPayout_allowsRewardThatExactlyFillsTheRestOfThePot` |
